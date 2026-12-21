@@ -21,3 +21,9 @@ estructura = [
     "ia/Contexto",
     "privado",
 ]
+
+# Carpetas que la app puede leer. Todo lo demás (raíz, privado/, Eventos.md...) queda fuera.
+datos = ["Proyectos", "Areas", "Habitos", "Listas", "Recursos", "ia"]
+
+# Carpetas que podrá leer la IA (Fase 5). Vacía hasta decidirlo.
+ia_permitidas = []
