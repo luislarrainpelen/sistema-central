@@ -1,19 +1,29 @@
-"""Centro de control, módulo Proyectos (Fase 1). Solo lee la bóveda.
+"""Centro de control (Fase 2): páginas Proyectos y Hábitos.
 
-Layout: centered y sin sidebar (por ahora hay una sola vista; la navegación
-multipágina llega en la Fase 2).
+Layout: multipágina con st.navigation (barra lateral), cada página en centered.
+Las páginas son funciones de este archivo. Lee la bóveda en cada recarga (sin caché)
+y solo escribe por medio de escritor.py (marcar, crear, editar y eliminar hábitos).
 Abrir (desde la carpeta codigo):
     ..\\.venv\\Scripts\\python.exe -m streamlit run app.py
 """
+from datetime import date, timedelta
 from pathlib import Path
 
+import altair as alt
+import pandas as pd
 import streamlit as st
 
+import escritor
+import habitos
 import lector
 import ui
 
-ui.setup_page("Proyectos")
+MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+         "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+SIN_AREA = "Sin área"
 
+
+# ---------- Comunes a las páginas ----------
 
 def cargar_datos():
     # Lee config.toml y la bóveda en cada recarga (sin caché: así se ven los cambios de Obsidian)
@@ -22,35 +32,16 @@ def cargar_datos():
     if not boveda.is_dir():
         raise FileNotFoundError(f"no encuentro la bóveda en {boveda}")
     notas, errores, conflictos = lector.leer_boveda(boveda, config["carpetas"]["datos"])
-    return boveda, notas, errores, conflictos
+    return config, boveda, notas, errores, conflictos
 
 
-def filas_tabla(proyectos):
-    # Una fila por proyecto, con nombres de columna en español y fechas DD/MM/AAAA
-    return [
-        {
-            "Proyecto": p["nombre"],
-            "Área": p["area"] or "",
-            "Próximo paso": p["proximo_paso"] or "",
-            "Actualizado": lector.fecha_texto(p["actualizado"]),
-            "Vence": lector.fecha_texto(p["vence"]),
-        }
-        for p in proyectos
-    ]
-
-
-def mostrar_proyectos(proyectos):
-    # Estado vacío, o la cantidad de proyectos y la tabla
-    if not proyectos:
-        st.info("No hay proyectos activos. Crea uno en Proyectos/ con estado: activo.",
-                icon=":material/info:")
-        return
-    cantidad = len(proyectos)
-    st.caption(f"{cantidad} proyecto activo" if cantidad == 1 else f"{cantidad} proyectos activos")
-    st.dataframe(filas_tabla(proyectos), hide_index=True)
-    for p in proyectos:
-        for aviso in p["avisos"]:
-            st.warning(f"{p['nombre']}: {aviso}", icon=":material/warning:")
+def cargar_o_detener():
+    # Igual que cargar_datos, pero muestra un error y detiene la página si falla
+    try:
+        return cargar_datos()
+    except (SystemExit, FileNotFoundError, KeyError) as error:
+        st.error(f"No pude leer la bóveda ({error}). Revisa config.toml.", icon=":material/error:")
+        st.stop()
 
 
 def mostrar_problemas(boveda, errores, conflictos):
@@ -65,13 +56,312 @@ def mostrar_problemas(boveda, errores, conflictos):
             st.text(f"Conflicto de Syncthing · {ruta.relative_to(boveda)}")
 
 
-# Vista: título → contexto → resultado
-st.title("Proyectos")
-try:
-    boveda, notas, errores, conflictos = cargar_datos()
-except (SystemExit, FileNotFoundError, KeyError) as error:
-    st.error(f"No pude leer la bóveda ({error}). Revisa config.toml.", icon=":material/error:")
-    st.stop()
+# ---------- Página Proyectos ----------
 
-mostrar_proyectos(lector.proyectos_activos(notas))
-mostrar_problemas(boveda, errores, conflictos)
+def filas_proyectos(proyectos):
+    # Una fila por proyecto, con nombres de columna en español y fechas DD/MM/AAAA
+    return [
+        {
+            "Proyecto": p["nombre"],
+            "Área": p["area"] or "",
+            "Próximo paso": p["proximo_paso"] or "",
+            "Actualizado": lector.fecha_texto(p["actualizado"]),
+            "Vence": lector.fecha_texto(p["vence"]),
+        }
+        for p in proyectos
+    ]
+
+
+def pagina_proyectos():
+    ui.setup_page("Proyectos")
+    st.title("Proyectos")
+    _, boveda, notas, errores, conflictos = cargar_o_detener()
+    proyectos = lector.proyectos_activos(notas)
+    if not proyectos:
+        st.info("No hay proyectos activos. Crea uno en Proyectos/ con estado: activo.",
+                icon=":material/info:")
+    else:
+        cantidad = len(proyectos)
+        st.caption(f"{cantidad} proyecto activo" if cantidad == 1 else f"{cantidad} proyectos activos")
+        st.dataframe(filas_proyectos(proyectos), hide_index=True)
+        for p in proyectos:
+            for aviso in p["avisos"]:
+                st.warning(f"{p['nombre']}: {aviso}", icon=":material/warning:")
+    mostrar_problemas(boveda, errores, conflictos)
+
+
+# ---------- Página Hábitos: textos ----------
+
+def ultimos_meses(hoy, cantidad=12):
+    # [(año, mes), ...] desde el mes actual hacia atrás
+    anio, mes, meses = hoy.year, hoy.month, []
+    for _ in range(cantidad):
+        meses.append((anio, mes))
+        anio, mes = (anio - 1, 12) if mes == 1 else (anio, mes - 1)
+    return meses
+
+
+def texto_mes(anio_mes):
+    return f"{MESES[anio_mes[1] - 1].capitalize()} {anio_mes[0]}"
+
+
+def texto_frecuencia(frecuencia):
+    # "diaria" -> "Diaria"; "3/semana" -> "3 por semana"
+    texto = str(frecuencia)
+    return "Diaria" if texto == "diaria" else texto.replace("/semana", " por semana")
+
+
+def texto_racha(cantidad, unidad):
+    # 1 día, 5 días, 1 semana, 2 semanas
+    singular = {"días": "día", "semanas": "semana"}[unidad]
+    return f"{cantidad} {singular if cantidad == 1 else unidad}"
+
+
+def avisar(tipo, texto):
+    # Guarda un aviso para mostrarlo después de recargar la página
+    st.session_state.aviso_habitos = (tipo, texto)
+
+
+def mostrar_aviso_habitos():
+    # Muestra (una sola vez) el resultado de la última acción
+    aviso = st.session_state.pop("aviso_habitos", None)
+    if not aviso:
+        return
+    tipo, texto = aviso
+    if tipo == "ok":
+        st.toast(texto, icon=":material/check_circle:")
+    else:
+        st.error(texto, icon=":material/error:")
+
+
+# ---------- Página Hábitos: resumen y gráficos ----------
+
+def mostrar_resumen(filas):
+    # Dos métricas: cumplimiento semanal (hábitos N/semana) y mensual (diarios)
+    semana = habitos.cumplimiento_total(filas, "semana")
+    mes = habitos.cumplimiento_total(filas, "mes")
+    with st.container(horizontal=True):
+        st.metric("Esta semana", "—" if semana is None else f"{semana} %", border=True,
+                  help="Hábitos semanales: veces realizadas sobre la meta de cada uno, de lunes a domingo.")
+        st.metric("Este mes", "—" if mes is None else f"{mes} %", border=True,
+                  help="Hábitos diarios: días cumplidos sobre los días desde su inicio (primera fecha marcada).")
+
+
+def grafico_semana(lista, hoy):
+    # Línea con los hábitos cumplidos cada día de esta semana
+    datos = pd.DataFrame(habitos.datos_semana(lista, hoy))
+    orden = list(datos["Día"])
+    return alt.Chart(datos).mark_line(point=True).encode(
+        x=alt.X("Día:N", sort=orden, title=None, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("Hábitos cumplidos:Q", title="Hábitos cumplidos",
+                scale=alt.Scale(domain=[0, max(1, len(lista))]),
+                axis=alt.Axis(tickMinStep=1, format="d")),
+        tooltip=["Día", "Hábitos cumplidos"],
+    ).properties(height=260)
+
+
+def grafico_mes(lista, anio, mes):
+    # Calendario del mes (lunes a domingo) con un punto de color por hábito cumplido
+    dias, marcas = habitos.datos_mes(lista, anio, mes)
+    dias = pd.DataFrame(dias)
+    marcas = pd.DataFrame(marcas, columns=["Día", "Semana", "Hábito", "Fecha"])
+    x = alt.X("Día:N", sort=habitos.DIAS, title=None,
+              scale=alt.Scale(paddingInner=0.08), axis=alt.Axis(orient="top", labelAngle=0, ticks=False, domain=False))
+    y = alt.Y("Semana:O", axis=None, scale=alt.Scale(paddingInner=0.08))
+    celdas = alt.Chart(dias).mark_rect(opacity=0.08, cornerRadius=6).encode(x=x, y=y)
+    numeros = alt.Chart(dias).mark_text(dy=-12, fontSize=11, opacity=0.7).encode(x=x, y=y, text="Número:Q")
+    # Una capa por hábito, cada una corrida unos píxeles para que los puntos no se tapen
+    nombres = [h["nombre"] for h in lista]
+    color = alt.Color("Hábito:N", scale=alt.Scale(domain=nombres), legend=alt.Legend(orient="bottom", title=None))
+    capas = [celdas, numeros]
+    for i, nombre in enumerate(nombres):
+        desplazamiento = (i - (len(nombres) - 1) / 2) * 13
+        capas.append(alt.Chart(marcas[marcas["Hábito"] == nombre]).mark_circle(
+            size=80, opacity=1, xOffset=desplazamiento, yOffset=8,
+        ).encode(x=x, y=y, color=color, tooltip=["Hábito", "Fecha"]))
+    return alt.layer(*capas).properties(height=330)
+
+
+def mostrar_graficos(lista, hoy):
+    # Selector Semana | Mes y el gráfico correspondiente
+    vista = st.segmented_control("Vista", ["Semana", "Mes"], default="Semana", required=True,
+                                 label_visibility="collapsed")
+    if vista == "Semana":
+        st.caption(f"Hábitos cumplidos por día, semana del {habitos.lunes(hoy):%d/%m/%Y}")
+        st.altair_chart(grafico_semana(lista, hoy), alt="Hábitos cumplidos cada día de esta semana")
+        return
+    anio, mes = st.selectbox("Mes", ultimos_meses(hoy), format_func=texto_mes)
+    st.caption("Días en que se cumplió cada hábito")
+    st.altair_chart(grafico_mes(lista, anio, mes), alt=f"Calendario de hábitos de {texto_mes((anio, mes))}")
+
+
+# ---------- Página Hábitos: detalle ----------
+
+def filas_detalle(filas):
+    # Una fila por hábito: semanales con la semana en curso, diarios con el mes
+    return [
+        {
+            "Hábito": f["habito"]["nombre"],
+            "Frecuencia": texto_frecuencia(f["habito"]["frecuencia"]),
+            "Periodo": "Esta semana" if f["periodo"] == "semana" else "Este mes",
+            "Realizado": f"{f['realizados']} de {f['esperados']}",
+            "Cumplimiento": f["porcentaje"],
+            "Racha actual": texto_racha(f["racha_actual"], f["unidad"]),
+            "Racha máxima": texto_racha(f["racha_maxima"], f["unidad"]),
+        }
+        for f in filas
+    ]
+
+
+def mostrar_detalle(filas):
+    st.dataframe(
+        filas_detalle(filas),
+        hide_index=True,
+        column_config={
+            "Realizado": st.column_config.TextColumn(
+                help="Semanales: veces de la meta de esta semana. Diarios: días cumplidos de los días desde su inicio"),
+            "Cumplimiento": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%d %%"),
+            "Racha actual": st.column_config.TextColumn(
+                help="Diarios: días seguidos hasta hoy o ayer. Semanales: semanas seguidas que cumplieron la meta"),
+        },
+    )
+
+
+# ---------- Página Hábitos: acciones ----------
+
+def marcar(habito, fecha, boveda, carpetas_escritura):
+    # Callback de los botones: escribe antes de que la página se vuelva a dibujar
+    try:
+        if escritor.marcar_habito(habito["ruta"], fecha, boveda, carpetas_escritura):
+            avisar("ok", f"{habito['nombre']}: marcado el {fecha:%d/%m/%Y}")
+    except (ValueError, OSError) as error:
+        avisar("error", f"No pude marcar {habito['nombre']}: {error}")
+
+
+def opciones_area(areas, actual=None):
+    # "Sin área" + las áreas de la bóveda (+ el área actual si no está entre ellas)
+    opciones = [SIN_AREA] + areas
+    if actual and actual not in opciones:
+        opciones.append(actual)
+    return opciones
+
+
+@st.dialog("Nuevo hábito")
+def dialogo_crear(boveda, carpetas_escritura, areas):
+    with st.form("form_crear", border=False):
+        nombre = st.text_input("Nombre", placeholder="Leer")
+        frecuencia = st.selectbox("Frecuencia", habitos.FRECUENCIAS, format_func=texto_frecuencia)
+        area = st.selectbox("Área", opciones_area(areas))
+        definicion = st.text_area("Qué cuenta como cumplido", placeholder="Una condición concreta y fácil de verificar")
+        enviar = st.form_submit_button("Crear hábito", type="primary", icon=":material/add:")
+    if enviar:
+        try:
+            ruta = escritor.crear_habito(boveda, carpetas_escritura, nombre, frecuencia,
+                                         None if area == SIN_AREA else area, definicion)
+        except (ValueError, OSError) as error:
+            st.error(f"No pude crear el hábito: {error}", icon=":material/error:")
+            return
+        avisar("ok", f"Hábito creado: {ruta.name}")
+        st.rerun()
+
+
+@st.dialog("Editar hábito")
+def dialogo_editar(habito, boveda, carpetas_escritura, areas):
+    st.caption(habito["ruta"].name)
+    frecuencias = habitos.FRECUENCIAS
+    actual = habito["frecuencia"] if habito["frecuencia"] in frecuencias else frecuencias[0]
+    opciones = opciones_area(areas, habito["area"])
+    with st.form("form_editar", border=False):
+        frecuencia = st.selectbox("Frecuencia", frecuencias, index=frecuencias.index(actual),
+                                  format_func=texto_frecuencia)
+        area = st.selectbox("Área", opciones, index=opciones.index(habito["area"] or SIN_AREA))
+        definicion = st.text_area("Qué cuenta como cumplido", habito["definicion"])
+        notas = st.text_area("Notas", habito["notas"])
+        guardar = st.form_submit_button("Guardar cambios", type="primary", icon=":material/save:")
+    if guardar:
+        try:
+            escritor.editar_habito(habito["ruta"], boveda, carpetas_escritura, frecuencia,
+                                   None if area == SIN_AREA else area, definicion, notas)
+        except (ValueError, OSError) as error:
+            st.error(f"No pude guardar: {error}", icon=":material/error:")
+            return
+        avisar("ok", f"{habito['nombre']}: cambios guardados")
+        st.rerun()
+
+    st.divider()
+    confirmo = st.checkbox(f"Quiero borrar {habito['ruta'].name} y su registro")
+    if st.button("Eliminar hábito", icon=":material/delete:", disabled=not confirmo):
+        try:
+            escritor.eliminar_habito(habito["ruta"], boveda, carpetas_escritura)
+        except (ValueError, OSError) as error:
+            st.error(f"No pude eliminar: {error}", icon=":material/error:")
+            return
+        avisar("ok", f"Hábito eliminado: {habito['ruta'].name}")
+        st.rerun()
+
+
+def mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy):
+    # Una fila por hábito con Hoy, Ayer (desactivados si ya está marcado) y Editar
+    ayer = hoy - timedelta(days=1)
+    sin_permiso = not carpetas_escritura
+    for h in lista:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.text(h["nombre"], width="stretch")
+            for etiqueta, fecha in (("Hoy", hoy), ("Ayer", ayer)):
+                marcado = fecha in h["fechas"]
+                st.button(
+                    etiqueta,
+                    key=f"marcar_{etiqueta}_{h['ruta']}",
+                    icon=":material/check:" if marcado else ":material/add:",
+                    disabled=marcado or sin_permiso,
+                    help=f"{fecha:%d/%m/%Y}" + (" · ya marcado" if marcado else ""),
+                    on_click=marcar,
+                    args=(h, fecha, boveda, carpetas_escritura),
+                )
+            if st.button("", key=f"editar_{h['ruta']}", icon=":material/edit:",
+                         disabled=sin_permiso, help=f"Editar {h['nombre']}"):
+                dialogo_editar(h, boveda, carpetas_escritura, areas)
+
+
+def pagina_habitos():
+    ui.setup_page("Hábitos")
+    st.title("Hábitos")
+    st.caption("Semanales: avance de la semana. Diarios: avance del mes. Marca lo que cumpliste hoy o ayer.")
+    mostrar_aviso_habitos()
+    config, boveda, notas, errores, conflictos = cargar_o_detener()
+    carpetas_escritura = config["carpetas"].get("escritura", [])
+    areas = habitos.areas_disponibles(notas)
+    lista = habitos.leer_habitos(notas)
+    hoy = date.today()
+
+    if not carpetas_escritura:
+        st.warning("Falta la clave escritura en [carpetas] de config.toml. Sin ella la app no escribe.",
+                   icon=":material/warning:")
+    if not lista:
+        st.info("No hay hábitos. Crea el primero con Nuevo hábito.", icon=":material/info:")
+    else:
+        filas = habitos.resumen(lista, hoy)
+        mostrar_resumen(filas)
+        mostrar_graficos(lista, hoy)
+        st.subheader("Detalle")
+        mostrar_detalle(filas)
+        for h in lista:
+            for aviso in h["avisos"]:
+                st.warning(f"{h['nombre']}: {aviso}. Usa diaria o N/semana.", icon=":material/warning:")
+        st.subheader("Marcar")
+        mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy)
+
+    if st.button("Nuevo hábito", icon=":material/add:", disabled=not carpetas_escritura):
+        dialogo_crear(boveda, carpetas_escritura, areas)
+    mostrar_problemas(boveda, errores, conflictos)
+
+
+# ---------- Navegación ----------
+
+pagina = st.navigation([
+    st.Page(pagina_proyectos, title="Proyectos", icon=":material/folder:", url_path="proyectos",
+            help="Proyectos activos con su área, próximo paso y fechas."),
+    st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
+            help="Resumen semanal y mensual, calendario y registro de hábitos. Permite crearlos, editarlos y marcarlos."),
+])
+pagina.run()
