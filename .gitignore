@@ -1,5 +1,6 @@
 # Configuración personal (rutas): nunca va a Git. En el repositorio va config.ejemplo.toml.
-config.toml
+# (la barra inicial ignora solo el de la raíz; .streamlit/config.toml es el tema y sí va)
+/config.toml
 
 # Archivos generados por Python
 __pycache__/

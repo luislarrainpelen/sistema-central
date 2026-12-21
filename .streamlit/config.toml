@@ -1,0 +1,36 @@
+[client]
+toolbarMode = "minimal"
+
+[theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+baseFontSize = 15
+baseRadius = "0.5rem"
+showSidebarBorder = true
+chartSequentialColors = [
+  "#EEF4EF", "#DCE9DF", "#C3D9C9", "#A6C7B0", "#88B497",
+  "#6BA07F", "#528B69", "#3F7D58", "#2F6345", "#214733",
+]
+
+[theme.light]
+primaryColor = "#3F7D58"
+backgroundColor = "#FBFBF8"
+secondaryBackgroundColor = "#EEF2EE"
+textColor = "#1F2A24"
+linkColor = "#3F7D58"
+borderColor = "#E1E6E1"
+chartCategoricalColors = ["#3F7D58", "#4F6D8F", "#C49A3A", "#B5654A", "#7A5C8A", "#8C918D"]
+
+[theme.light.sidebar]
+backgroundColor = "#F4F6F2"
+
+[theme.dark]
+primaryColor = "#6FAE88"
+backgroundColor = "#141816"
+secondaryBackgroundColor = "#1E2420"
+textColor = "#E6EAE7"
+linkColor = "#8CC3A2"
+borderColor = "#2C3530"
+chartCategoricalColors = ["#6FAE88", "#7E9CC0", "#D9B35C", "#D08468", "#A48AB4", "#A3A8A4"]
+
+[theme.dark.sidebar]
+backgroundColor = "#181D1A"
