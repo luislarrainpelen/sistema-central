@@ -1,0 +1,8 @@
+# Configuración personal (rutas): nunca va a Git. En el repositorio va config.ejemplo.toml.
+config.toml
+
+# Archivos generados por Python
+__pycache__/
+
+# Entorno de Python (vive fuera del repositorio, pero por si acaso)
+.venv/

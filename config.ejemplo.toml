@@ -1,0 +1,23 @@
+# Plantilla de configuración.
+# Copia este archivo como "config.toml" (en la misma carpeta) y ajusta los valores.
+# config.toml contiene rutas personales: NO se sube a Git.
+
+[rutas]
+# Carpeta de la bóveda de Obsidian. Debe estar FUERA de la carpeta del código.
+# Comillas simples = texto literal, así las barras invertidas de Windows funcionan.
+boveda = 'D:\Ruta\a\tu\boveda'
+
+[carpetas]
+# Carpetas que se crean dentro de la bóveda (sección 4 del PDF).
+# Sin tildes y sin los símbolos # ni % (pueden fallar con sincronizadores).
+estructura = [
+    "Proyectos",
+    "Areas",
+    "Habitos",
+    "Listas",
+    "Recursos",
+    "ia/Manuales",
+    "ia/Prompts",
+    "ia/Contexto",
+    "privado",
+]
