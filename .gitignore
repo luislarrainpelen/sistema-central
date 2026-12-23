@@ -7,3 +7,6 @@ __pycache__/
 
 # Entorno de Python (vive fuera del repositorio, pero por si acaso)
 .venv/
+
+# Claves de la versión web: nunca van a Git
+/.streamlit/secrets.toml

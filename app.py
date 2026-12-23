@@ -5,14 +5,21 @@ Las páginas son funciones de este archivo. Lee la bóveda en cada recarga (sin 
 y solo escribe por medio de escritor.py (marcar, crear, editar y eliminar hábitos).
 Abrir (desde la carpeta codigo):
     ..\\.venv\\Scripts\\python.exe -m streamlit run app.py
+
+Versión web (Streamlit Community Cloud): se activa si los Secrets tienen la sección
+[web]. Pide entrar con Google, lee las notas desde Drive y no escribe nada.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo
 
 import altair as alt
 import pandas as pd
 import streamlit as st
+from google.auth.exceptions import GoogleAuthError
 
+import drive
 import escritor
 import habitos
 import lector
@@ -21,6 +28,61 @@ import ui
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 SIN_AREA = "Sin área"
+
+
+# ---------- Versión web ----------
+
+def es_web():
+    # True solo si hay Secrets con la sección [web]; en el PC no existen
+    try:
+        return "web" in st.secrets
+    except FileNotFoundError:
+        return False
+
+
+ES_WEB = es_web()
+
+
+def exigir_login():
+    # Detiene la app si no entró la cuenta de Google autorizada
+    if not st.user.is_logged_in:
+        ui.setup_page("Entrar")
+        st.title("Centro de control")
+        st.button("Entrar con Google", type="primary", icon=":material/login:", on_click=st.login)
+        st.stop()
+    if st.user.get("email") != st.secrets["web"]["correo"] or not st.user.get("email_verified"):
+        ui.setup_page("Sin acceso")
+        st.error("Esta cuenta no tiene acceso.", icon=":material/lock:")
+        st.button("Salir", icon=":material/logout:", on_click=st.logout)
+        st.stop()
+
+
+@st.cache_data(ttl=300, max_entries=1, show_spinner="Leyendo las notas de Drive…")
+def leer_drive(carpetas_datos):
+    # Descarga a una carpeta temporal, lee las notas y borra la carpeta. Se repite cada 5 minutos.
+    with TemporaryDirectory() as temporal:
+        boveda = Path(temporal)
+        faltan = drive.descargar(dict(st.secrets["cuenta_servicio"]), carpetas_datos, boveda)
+        notas, errores, conflictos = lector.leer_boveda(boveda, carpetas_datos)
+    errores += [(boveda / nombre, "carpeta no compartida en Drive") for nombre in faltan]
+    return boveda, notas, errores, conflictos
+
+
+def cargar_datos_web():
+    # Igual que cargar_datos, pero desde Drive y sin carpetas de escritura
+    datos = list(st.secrets["web"]["datos"])
+    return {"carpetas": {"datos": datos, "escritura": []}}, *leer_drive(datos)
+
+
+def fecha_hoy():
+    # El servidor web puede estar en otra zona horaria: ahí se usa la hora de Chile
+    return datetime.now(ZoneInfo("America/Santiago")).date() if ES_WEB else date.today()
+
+
+def mostrar_botones_web():
+    with st.sidebar:
+        st.button("Actualizar notas", icon=":material/refresh:", on_click=leer_drive.clear)
+        st.button("Salir", icon=":material/logout:", on_click=st.logout)
 
 
 # ---------- Comunes a las páginas ----------
@@ -37,6 +99,14 @@ def cargar_datos():
 
 def cargar_o_detener():
     # Igual que cargar_datos, pero muestra un error y detiene la página si falla
+    if ES_WEB:
+        try:
+            return cargar_datos_web()
+        except (OSError, GoogleAuthError, ValueError, KeyError) as error:
+            print(f"Error al leer Drive: {error!r}")  # detalle solo en el registro de Streamlit Cloud
+            st.error("No pude leer las notas de Drive. Revisa los Secrets y los permisos.",
+                     icon=":material/error:")
+            st.stop()
     try:
         return cargar_datos()
     except (SystemExit, FileNotFoundError, KeyError) as error:
@@ -51,7 +121,7 @@ def mostrar_problemas(boveda, errores, conflictos):
         return
     with st.expander(f"Notas por revisar ({total})", icon=":material/error:"):
         for ruta, mensaje in errores:
-            st.text(f"Error de formato · {ruta.relative_to(boveda)}: {mensaje}")
+            st.text(f"Error · {ruta.relative_to(boveda)}: {mensaje}")
         for ruta in conflictos:
             st.text(f"Conflicto de Syncthing · {ruta.relative_to(boveda)}")
 
@@ -326,19 +396,20 @@ def mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy):
 def pagina_habitos():
     ui.setup_page("Hábitos")
     st.title("Hábitos")
-    st.caption("Semanales: avance de la semana. Diarios: avance del mes. Marca lo que cumpliste hoy o ayer.")
+    st.caption("Semanales: avance de la semana. Diarios: avance del mes."
+               + ("" if ES_WEB else " Marca lo que cumpliste hoy o ayer."))
     mostrar_aviso_habitos()
     config, boveda, notas, errores, conflictos = cargar_o_detener()
     carpetas_escritura = config["carpetas"].get("escritura", [])
     areas = habitos.areas_disponibles(notas)
     lista = habitos.leer_habitos(notas)
-    hoy = date.today()
+    hoy = fecha_hoy()
 
-    if not carpetas_escritura:
+    if not carpetas_escritura and not ES_WEB:
         st.warning("Falta la clave escritura en [carpetas] de config.toml. Sin ella la app no escribe.",
                    icon=":material/warning:")
     if not lista:
-        st.info("No hay hábitos. Crea el primero con Nuevo hábito.", icon=":material/info:")
+        st.info("No hay hábitos." + ("" if ES_WEB else " Crea el primero con Nuevo hábito."), icon=":material/info:")
     else:
         filas = habitos.resumen(lista, hoy)
         mostrar_resumen(filas)
@@ -348,20 +419,27 @@ def pagina_habitos():
         for h in lista:
             for aviso in h["avisos"]:
                 st.warning(f"{h['nombre']}: {aviso}. Usa diaria o N/semana.", icon=":material/warning:")
-        st.subheader("Marcar")
-        mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy)
+        if not ES_WEB:
+            st.subheader("Marcar")
+            mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy)
 
-    if st.button("Nuevo hábito", icon=":material/add:", disabled=not carpetas_escritura):
+    # En la web no se crean, editan ni eliminan hábitos
+    if not ES_WEB and st.button("Nuevo hábito", icon=":material/add:", disabled=not carpetas_escritura):
         dialogo_crear(boveda, carpetas_escritura, areas)
     mostrar_problemas(boveda, errores, conflictos)
 
 
 # ---------- Navegación ----------
 
+if ES_WEB:
+    exigir_login()
+    mostrar_botones_web()
+
 pagina = st.navigation([
     st.Page(pagina_proyectos, title="Proyectos", icon=":material/folder:", url_path="proyectos",
             help="Proyectos activos con su área, próximo paso y fechas."),
     st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
-            help="Resumen semanal y mensual, calendario y registro de hábitos. Permite crearlos, editarlos y marcarlos."),
+            help="Resumen semanal y mensual, calendario y registro de hábitos."
+                 + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos.")),
 ])
 pagina.run()
