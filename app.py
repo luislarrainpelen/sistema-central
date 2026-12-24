@@ -7,7 +7,8 @@ Abrir (desde la carpeta codigo):
     ..\\.venv\\Scripts\\python.exe -m streamlit run app.py
 
 Versión web (Streamlit Community Cloud): se activa si los Secrets tienen la sección
-[web]. Pide entrar con Google, lee las notas desde Drive y no escribe nada.
+[web]. Pide entrar con Google, lee las notas desde Drive y
+solo permite marcar hábitos hoy o ayer.
 """
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -62,16 +63,27 @@ def leer_drive(carpetas_datos):
     # Descarga a una carpeta temporal, lee las notas y borra la carpeta. Se repite cada 5 minutos.
     with TemporaryDirectory() as temporal:
         boveda = Path(temporal)
-        faltan = drive.descargar(dict(st.secrets["cuenta_servicio"]), carpetas_datos, boveda)
+        ids, faltan = drive.descargar(dict(st.secrets["cuenta_servicio"]), carpetas_datos, boveda)
         notas, errores, conflictos = lector.leer_boveda(boveda, carpetas_datos)
     errores += [(boveda / nombre, "carpeta no compartida en Drive") for nombre in faltan]
-    return boveda, notas, errores, conflictos
+    return ids, boveda, notas, errores, conflictos
 
 
 def cargar_datos_web():
-    # Igual que cargar_datos, pero desde Drive y sin carpetas de escritura
-    datos = list(st.secrets["web"]["datos"])
-    return {"carpetas": {"datos": datos, "escritura": []}}, *leer_drive(datos)
+    # Igual que cargar_datos, pero desde Drive. Sin la clave escritura, solo se puede ver.
+    web = st.secrets["web"]
+    datos, escritura = list(web["datos"]), list(web.get("escritura", []))
+    ids, *resto = leer_drive(datos)
+    return {"carpetas": {"datos": datos, "escritura": escritura}, "ids": ids}, *resto
+
+
+def marcar_en_drive(habito, fecha, boveda, carpetas_escritura):
+    # Marca el hábito en Drive y olvida las notas leídas, para volver a bajarlas
+    escritor.revisar_fecha(fecha, fecha_hoy())
+    escritor.revisar_permiso(habito["ruta"], boveda, carpetas_escritura)
+    escrito = drive.marcar(dict(st.secrets["cuenta_servicio"]), habito["id_drive"], fecha)
+    leer_drive.clear()
+    return escrito
 
 
 def fecha_hoy():
@@ -302,9 +314,13 @@ def mostrar_detalle(filas):
 def marcar(habito, fecha, boveda, carpetas_escritura):
     # Callback de los botones: escribe antes de que la página se vuelva a dibujar
     try:
-        if escritor.marcar_habito(habito["ruta"], fecha, boveda, carpetas_escritura):
+        if ES_WEB:
+            escrito = marcar_en_drive(habito, fecha, boveda, carpetas_escritura)
+        else:
+            escrito = escritor.marcar_habito(habito["ruta"], fecha, boveda, carpetas_escritura)
+        if escrito:
             avisar("ok", f"{habito['nombre']}: marcado el {fecha:%d/%m/%Y}")
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, GoogleAuthError) as error:
         avisar("error", f"No pude marcar {habito['nombre']}: {error}")
 
 
@@ -371,7 +387,7 @@ def dialogo_editar(habito, boveda, carpetas_escritura, areas):
 
 
 def mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy):
-    # Una fila por hábito con Hoy, Ayer (desactivados si ya está marcado) y Editar
+    # Una fila por hábito con Hoy, Ayer (desactivados si ya está marcado) y Editar (solo en el PC)
     ayer = hoy - timedelta(days=1)
     sin_permiso = not carpetas_escritura
     for h in lista:
@@ -388,7 +404,7 @@ def mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy):
                     on_click=marcar,
                     args=(h, fecha, boveda, carpetas_escritura),
                 )
-            if st.button("", key=f"editar_{h['ruta']}", icon=":material/edit:",
+            if not ES_WEB and st.button("", key=f"editar_{h['ruta']}", icon=":material/edit:",
                          disabled=sin_permiso, help=f"Editar {h['nombre']}"):
                 dialogo_editar(h, boveda, carpetas_escritura, areas)
 
@@ -396,13 +412,14 @@ def mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy):
 def pagina_habitos():
     ui.setup_page("Hábitos")
     st.title("Hábitos")
-    st.caption("Semanales: avance de la semana. Diarios: avance del mes."
-               + ("" if ES_WEB else " Marca lo que cumpliste hoy o ayer."))
+    st.caption("Semanales: avance de la semana. Diarios: avance del mes. Marca lo que cumpliste hoy o ayer.")
     mostrar_aviso_habitos()
     config, boveda, notas, errores, conflictos = cargar_o_detener()
     carpetas_escritura = config["carpetas"].get("escritura", [])
     areas = habitos.areas_disponibles(notas)
     lista = habitos.leer_habitos(notas)
+    for h in lista:
+        h["id_drive"] = config.get("ids", {}).get(h["ruta"])  # solo existe en la web
     hoy = fecha_hoy()
 
     if not carpetas_escritura and not ES_WEB:
@@ -419,7 +436,7 @@ def pagina_habitos():
         for h in lista:
             for aviso in h["avisos"]:
                 st.warning(f"{h['nombre']}: {aviso}. Usa diaria o N/semana.", icon=":material/warning:")
-        if not ES_WEB:
+        if carpetas_escritura or not ES_WEB:
             st.subheader("Marcar")
             mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy)
 

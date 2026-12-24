@@ -102,12 +102,16 @@ def agregar_al_registro(texto, fecha_texto):
     return salto.join(lineas)
 
 
+def revisar_fecha(fecha, hoy):
+    # Lanza ValueError si la fecha no es hoy ni ayer
+    if fecha not in (hoy, hoy - timedelta(days=1)):
+        raise ValueError("solo se puede marcar hoy o ayer")
+
+
 def marcar_habito(ruta, fecha, boveda, carpetas_escritura, hoy=None):
     # Marca el hábito en la fecha dada. Devuelve True si escribió, False si ya estaba.
     # Lanza ValueError si la nota o la fecha no están permitidas.
-    hoy = hoy or date.today()
-    if fecha not in (hoy, hoy - timedelta(days=1)):
-        raise ValueError("solo se puede marcar hoy o ayer")
+    revisar_fecha(fecha, hoy or date.today())
     revisar_permiso(ruta, boveda, carpetas_escritura)
     nuevo = agregar_al_registro(leer(ruta), fecha.strftime("%d/%m/%Y"))
     if nuevo is None:
