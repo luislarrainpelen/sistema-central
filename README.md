@@ -1,0 +1,119 @@
+# Sistema central
+
+Centro de control personal para una bóveda de Obsidian, hecho con Python y Streamlit. Muestra los proyectos activos con su próximo paso y permite llevar un registro de hábitos. Los datos son notas Markdown que siguen siendo tuyas y se pueden abrir sin la app.
+
+> **In English:** a personal dashboard for an Obsidian vault, built with Python and Streamlit. It lists active projects and tracks habits, storing everything as plain Markdown notes. It runs locally on your PC, with an optional login-protected web version for your phone. The interface and docs are in Spanish.
+
+Es un proyecto personal en desarrollo, que se construye por etapas.
+
+## Qué hace
+
+- **Proyectos:** lista los proyectos activos con su área, próximo paso y fechas.
+- **Hábitos:** resumen semanal y mensual, gráficos, rachas y registro. Permite crear, editar, marcar (hoy o ayer) y eliminar hábitos.
+- **Versión para el teléfono (opcional):** muestra lo mismo desde Google Drive y permite marcar hábitos, con acceso solo para tu cuenta de Google.
+
+La app no usa IA. Solo lee las carpetas que indicas en la configuración y solo escribe en las de la clave `escritura`.
+
+## Instalación en el PC
+
+Está probada en Windows con Python 3.14. Necesitas además Git.
+
+1. En PowerShell, crea una carpeta fuera de tu bóveda, entra en ella y descarga el código:
+
+   ```powershell
+   git clone https://github.com/luislarrainpelen/sistema-central.git codigo
+   ```
+
+2. Crea el entorno de Python e instala las dependencias:
+
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\python.exe -m pip install -r codigo\requirements.txt
+   ```
+
+3. Entra en `codigo` y crea tu configuración a partir de la plantilla:
+
+   ```powershell
+   cd codigo
+   Copy-Item config.ejemplo.toml config.toml
+   ```
+
+4. Abre `config.toml` y escribe la ruta de tu bóveda en `boveda`. Este archivo es personal y Git lo ignora.
+
+5. Opcional: crea las carpetas que faltan en la bóveda. No borra ni reemplaza nada.
+
+   ```powershell
+   ..\.venv\Scripts\python.exe crear_boveda.py
+   ```
+
+6. Abre la app:
+
+   ```powershell
+   ..\.venv\Scripts\python.exe -m streamlit run app.py
+   ```
+
+Haz una copia de tu bóveda antes de usarla por primera vez. **Eliminar un hábito en la app borra su nota de forma definitiva.**
+
+## Formato de las notas
+
+Un proyecto es una nota dentro de `Proyectos/`:
+
+```markdown
+---
+tipo: proyecto
+estado: activo
+area: "[[Casa]]"
+proximo_paso: Pedir presupuesto
+actualizado: 2026-01-15
+vence: 2026-03-01
+---
+# Pintar la cocina
+```
+
+Un hábito es una nota dentro de `Habitos/`. La frecuencia es `diaria` o `N/semana`, con N de 1 a 6:
+
+```markdown
+---
+tipo: habito
+frecuencia: 3/semana
+area: "[[Salud]]"
+---
+# Leer
+
+## Qué cuenta como cumplido
+Leer al menos 10 páginas.
+
+## Notas
+
+## Registro
+- [x] 14/01/2026
+- [x] 15/01/2026
+```
+
+## Versión para el teléfono
+
+Se publica en Streamlit Community Cloud y lee las notas desde Google Drive. Los pasos están en [docs/app_telefono.md](docs/app_telefono.md).
+
+## Archivos
+
+| Archivo | Qué hace |
+|---|---|
+| `app.py` | Páginas de la app y versión web |
+| `lector.py` | Lee las notas de la bóveda |
+| `habitos.py` | Calcula avances y rachas |
+| `escritor.py` | Única parte que escribe en la bóveda local |
+| `drive.py` | Lee las notas de Drive y marca hábitos en la versión web |
+| `ui.py` | Configuración visual común |
+| `crear_boveda.py` | Crea las carpetas de la bóveda |
+
+## Aportes
+
+Son bienvenidos. Antes de escribir código, abre un *issue* para conversar la idea.
+
+- Es un proyecto personal: el autor decide qué entra y no hay plazos de respuesta.
+- Se prefiere código simple, con funciones cortas y comentarios en español.
+- No incluyas claves, notas personales, `config.toml` ni `secrets.toml`, tampoco en los *issues*.
+
+## Licencia
+
+[MIT](LICENSE). El código se entrega sin garantía.
