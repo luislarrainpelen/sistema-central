@@ -7,6 +7,7 @@ las carpetas de la clave [carpetas] datos. La raíz de la bóveda se ignora.
 """
 import sys
 import tomllib  # lector de archivos .toml incluido en Python 3.11+
+from datetime import date, datetime
 from pathlib import Path
 
 import yaml  # pyyaml, para leer el encabezado de cada nota
@@ -102,6 +103,25 @@ def proyectos_activos(notas):
             "avisos": avisos,
         })
     return sorted(proyectos, key=lambda proyecto: proyecto["nombre"].lower())
+
+
+def proyectos_que_vencen(proyectos, hoy, dias=7):
+    # Proyectos atrasados, de hoy y de los próximos días, del más atrasado al más lejano.
+    # Devuelve (vencen, invalidos); a cada uno de vencen le agrega "faltan" (días, negativo = atrasado).
+    vencen, invalidos = [], []
+    for p in proyectos:
+        vence = p["vence"]
+        if vence is None or vence == "":
+            continue  # vence es opcional
+        if isinstance(vence, datetime):
+            vence = vence.date()  # fecha escrita con hora
+        if not isinstance(vence, date):
+            invalidos.append(p)
+            continue
+        faltan = (vence - hoy).days
+        if faltan <= dias:
+            vencen.append({**p, "faltan": faltan})
+    return sorted(vencen, key=lambda p: p["faltan"]), invalidos
 
 
 def fecha_texto(fecha):

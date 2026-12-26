@@ -1,4 +1,4 @@
-"""Centro de control (Fase 2): páginas Proyectos y Hábitos.
+"""Centro de control (Fase 2): páginas Hoy, Proyectos y Hábitos.
 
 Layout: multipágina con st.navigation (barra lateral), cada página en centered.
 Las páginas son funciones de este archivo. Lee la bóveda en cada recarga (sin caché)
@@ -28,6 +28,7 @@ import ui
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 SIN_AREA = "Sin área"
 
 
@@ -126,6 +127,28 @@ def cargar_o_detener():
         st.stop()
 
 
+def leer_lista_habitos(config, notas):
+    # Hábitos de la bóveda, cada uno con el id de su nota en Drive (solo existe en la web)
+    lista = habitos.leer_habitos(notas)
+    for h in lista:
+        h["id_drive"] = config.get("ids", {}).get(h["ruta"])
+    return lista
+
+
+def mostrar_avisos_config(carpetas_escritura):
+    # En el PC, avisa si la app no puede escribir (en la web puede ser a propósito: solo ver)
+    if not carpetas_escritura and not ES_WEB:
+        st.warning("Falta la clave escritura en [carpetas] de config.toml. Sin ella la app no escribe.",
+                   icon=":material/warning:")
+
+
+def mostrar_avisos_habitos(lista):
+    # Hábitos con una frecuencia que la app no reconoce
+    for h in lista:
+        for aviso in h["avisos"]:
+            st.warning(f"{h['nombre']}: {aviso}. Usa diaria o N/semana.", icon=":material/warning:")
+
+
 def mostrar_problemas(boveda, errores, conflictos):
     # Notas que el lector saltó: errores de formato y conflictos de Syncthing
     total = len(errores) + len(conflictos)
@@ -136,6 +159,100 @@ def mostrar_problemas(boveda, errores, conflictos):
             st.text(f"Error · {ruta.relative_to(boveda)}: {mensaje}")
         for ruta in conflictos:
             st.text(f"Conflicto de Syncthing · {ruta.relative_to(boveda)}")
+
+
+# ---------- Página Hoy ----------
+
+def marcar_hoy(habito, boveda, carpetas_escritura):
+    # Calcula la fecha al pulsar: la página pudo quedar abierta desde ayer
+    marcar(habito, fecha_hoy(), boveda, carpetas_escritura)
+
+
+def orden_hoy(fila, hoy):
+    # 0 = pendiente, 1 = marcado hoy, 2 = semanal con la meta ya cumplida
+    if hoy in fila["habito"]["fechas"]:
+        return 1
+    return 2 if fila["periodo"] == "semana" and fila["realizados"] >= fila["esperados"] else 0
+
+
+def texto_avance(fila):
+    # "Diaria · racha de 5 días" o "1 de 3 esta semana"
+    if fila["periodo"] == "semana":
+        return f"{fila['realizados']} de {fila['esperados']} esta semana"
+    return f"Diaria · racha de {texto_racha(fila['racha_actual'], fila['unidad'])}"
+
+
+def mostrar_habitos_hoy(lista, boveda, carpetas_escritura, hoy):
+    # Pendientes arriba y cumplidos debajo, con un solo botón por hábito
+    filas = sorted(habitos.resumen(lista, hoy), key=lambda f: orden_hoy(f, hoy))
+    pendientes = sum(1 for f in filas if orden_hoy(f, hoy) == 0)
+    if filas:
+        st.caption("Todo listo por hoy" if pendientes == 0
+                   else f"{'Queda' if pendientes == 1 else 'Quedan'} {pendientes} por marcar")
+    for f in filas:
+        h, cumplido = f["habito"], orden_hoy(f, hoy) > 0
+        with st.container(horizontal=True, vertical_alignment="center"):
+            with st.container(gap=None, width="stretch"):
+                st.text(h["nombre"])
+                st.caption(texto_avance(f))
+            st.button(
+                "Cumplido" if cumplido else "Marcar",
+                key=f"hoy_{h['ruta']}",
+                icon=":material/check:" if cumplido else ":material/add:",
+                disabled=cumplido or not carpetas_escritura,
+                on_click=marcar_hoy,
+                args=(h, boveda, carpetas_escritura),
+            )
+
+
+def etiqueta_vence(faltan):
+    # (texto, color) de la etiqueta de un proyecto que vence
+    dias = "1 día" if abs(faltan) == 1 else f"{abs(faltan)} días"
+    if faltan < 0:
+        return f"Atrasado {dias}", "red"
+    return ("Vence hoy", "orange") if faltan == 0 else (f"Vence en {dias}", "gray")
+
+
+def mostrar_vencen(proyectos, hoy):
+    vencen, invalidos = lector.proyectos_que_vencen(proyectos, hoy)
+    if not vencen:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.text("Nada vence en los próximos 7 días.", width="content")
+            st.page_link(PAGINA_PROYECTOS, label="Ver proyectos")
+    for p in vencen:
+        texto, color = etiqueta_vence(p["faltan"])
+        paso = f"Próximo paso: {p['proximo_paso']}" if p["proximo_paso"] else "Sin próximo paso"
+        with st.container(gap=None):
+            with st.container(horizontal=True, vertical_alignment="center"):
+                st.markdown(f"**{ui.texto_literal(p['nombre'])}**", width="content")
+                st.badge(texto, color=color)
+            st.caption(ui.texto_literal(f"{lector.fecha_texto(p['vence'])} · {paso}"))
+    for p in invalidos:
+        st.warning(ui.texto_literal(f"{p['nombre']}: vence no es una fecha válida ({p['vence']}). Usa AAAA-MM-DD."),
+                   icon=":material/warning:")
+
+
+def pagina_hoy():
+    ui.setup_page("Hoy")
+    hoy = fecha_hoy()
+    st.title("Hoy")
+    st.caption(f"{DIAS_SEMANA[hoy.weekday()]} {hoy:%d/%m/%Y}")
+    mostrar_aviso_habitos()
+    config, boveda, notas, errores, conflictos = cargar_o_detener()
+    carpetas_escritura = config["carpetas"].get("escritura", [])
+    lista = leer_lista_habitos(config, notas)
+
+    st.subheader("Hábitos")
+    mostrar_avisos_config(carpetas_escritura)
+    if not lista:
+        st.info("No hay hábitos." + ("" if ES_WEB else " Crea el primero en la página Hábitos."),
+                icon=":material/info:")
+    mostrar_habitos_hoy(lista, boveda, carpetas_escritura, hoy)
+    mostrar_avisos_habitos(lista)
+
+    st.subheader("Proyectos que vencen")
+    mostrar_vencen(lector.proyectos_activos(notas), hoy)
+    mostrar_problemas(boveda, errores, conflictos)
 
 
 # ---------- Página Proyectos ----------
@@ -417,14 +534,10 @@ def pagina_habitos():
     config, boveda, notas, errores, conflictos = cargar_o_detener()
     carpetas_escritura = config["carpetas"].get("escritura", [])
     areas = habitos.areas_disponibles(notas)
-    lista = habitos.leer_habitos(notas)
-    for h in lista:
-        h["id_drive"] = config.get("ids", {}).get(h["ruta"])  # solo existe en la web
+    lista = leer_lista_habitos(config, notas)
     hoy = fecha_hoy()
 
-    if not carpetas_escritura and not ES_WEB:
-        st.warning("Falta la clave escritura en [carpetas] de config.toml. Sin ella la app no escribe.",
-                   icon=":material/warning:")
+    mostrar_avisos_config(carpetas_escritura)
     if not lista:
         st.info("No hay hábitos." + ("" if ES_WEB else " Crea el primero con Nuevo hábito."), icon=":material/info:")
     else:
@@ -433,9 +546,7 @@ def pagina_habitos():
         mostrar_graficos(lista, hoy)
         st.subheader("Detalle")
         mostrar_detalle(filas)
-        for h in lista:
-            for aviso in h["avisos"]:
-                st.warning(f"{h['nombre']}: {aviso}. Usa diaria o N/semana.", icon=":material/warning:")
+        mostrar_avisos_habitos(lista)
         if carpetas_escritura or not ES_WEB:
             st.subheader("Marcar")
             mostrar_acciones(lista, boveda, carpetas_escritura, areas, hoy)
@@ -452,9 +563,14 @@ if ES_WEB:
     exigir_login()
     mostrar_botones_web()
 
+# Hoy enlaza a esta página, por eso tiene nombre propio
+PAGINA_PROYECTOS = st.Page(pagina_proyectos, title="Proyectos", icon=":material/folder:", url_path="proyectos",
+                           help="Proyectos activos con su área, próximo paso y fechas.")
+
 pagina = st.navigation([
-    st.Page(pagina_proyectos, title="Proyectos", icon=":material/folder:", url_path="proyectos",
-            help="Proyectos activos con su área, próximo paso y fechas."),
+    st.Page(pagina_hoy, title="Hoy", icon=":material/today:", default=True,
+            help="Hábitos del día y proyectos que vencen en los próximos 7 días."),
+    PAGINA_PROYECTOS,
     st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
             help="Resumen semanal y mensual, calendario y registro de hábitos."
                  + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos.")),

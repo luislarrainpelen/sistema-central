@@ -3,6 +3,8 @@
 Todo el CSS propio vive aquí, en un único bloque. Los colores vienen del tema
 (.streamlit/config.toml), nunca del código.
 """
+import re
+
 import streamlit as st
 
 _CSS = """
@@ -13,6 +15,11 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
 [data-testid="stCaptionContainer"] { opacity: 0.75; }
 </style>
 """
+
+
+def texto_literal(texto):
+    # Escapa los símbolos de Markdown, para mostrar el texto de una nota tal como está escrito
+    return re.sub(r"([\\`*_\[\]$~:#<>|])", r"\\\1", " ".join(str(texto).split()))
 
 
 def setup_page(title, icon=":material/eco:", wide=False):

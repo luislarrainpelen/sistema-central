@@ -8,6 +8,7 @@ Es un proyecto personal en desarrollo, que se construye por etapas.
 
 ## Qué hace
 
+- **Hoy:** la página inicial. Muestra los hábitos del día, con un botón para marcarlos, y los proyectos atrasados o que vencen en los próximos 7 días.
 - **Proyectos:** lista los proyectos activos con su área, próximo paso y fechas.
 - **Hábitos:** resumen semanal y mensual, gráficos, rachas y registro. Permite crear, editar, marcar (hoy o ayer) y eliminar hábitos.
 - **Versión para el teléfono (opcional):** muestra lo mismo desde Google Drive y permite marcar hábitos, con acceso solo para tu cuenta de Google.
