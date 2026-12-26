@@ -1,4 +1,4 @@
-"""Única parte de la app que escribe en la bóveda (Fase 2).
+"""Única parte de la app que escribe en la bóveda (Fases 2 y 3).
 
 Reglas (decididas el 21/12/2026):
 - Solo escribe en notas dentro de las carpetas de [carpetas] escritura de config.toml.
@@ -10,13 +10,19 @@ Reglas (decididas el 21/12/2026):
 - Listas: marca, desmarca, agrega, edita y borra casillas, y pone la fecha de hoy
   en actualizado. No crea ni borra listas. Antes de cambiar una casilla la busca
   de nuevo en la nota, por si la lista cambió mientras la página estaba abierta.
+- Notas (solo en el PC): reemplaza la nota completa por el texto editado y pone la
+  fecha de hoy en actualizado. Antes revisa el encabezado y que la nota no haya
+  cambiado desde que se abrió. No crea, renombra ni borra notas.
 - Respeta el fin de línea de cada nota (Windows "\r\n" o Android "\n").
 """
 import re
 import unicodedata
 from datetime import date, timedelta
 
+import yaml
+
 import habitos
+import lector
 import listas
 
 CARPETA_HABITOS = "Habitos"
@@ -50,9 +56,11 @@ def leer(ruta):
 
 
 def guardar(ruta, texto, nuevo=False):
-    # "x" crea el archivo y falla si ya existe; "w" lo reemplaza
-    with open(ruta, "x" if nuevo else "w", encoding="utf-8", newline="") as archivo:
-        archivo.write(texto)
+    # "xb" crea el archivo y falla si ya existe; "wb" lo reemplaza.
+    # Convierte el texto antes de abrir: si eso falla, la nota queda intacta.
+    datos = texto.encode("utf-8")
+    with open(ruta, "xb" if nuevo else "wb") as archivo:
+        archivo.write(datos)
 
 
 def fin_de_linea(texto):
@@ -326,4 +334,51 @@ def modificar_lista(ruta, boveda, carpetas_escritura, hoy, accion, *datos):
     if nuevo is None:
         return False
     guardar(ruta, nuevo)
+    return True
+
+
+# ---------- Notas ----------
+
+def revisar_encabezado(texto):
+    # Lanza ValueError, diciendo qué corregir, si el encabezado no está bien escrito
+    encabezado, _ = lector.separar_encabezado(texto)
+    if encabezado is None:
+        raise ValueError("falta el encabezado: la nota debe empezar con una línea '---'")
+    try:
+        propiedades = yaml.safe_load(encabezado)
+    except yaml.YAMLError as error:
+        marca = getattr(error, "problem_mark", None)
+        donde = f" cerca de la línea {marca.line + 2}" if marca else ""  # +2: cuenta desde 0 y falta el "---"
+        raise ValueError(f"el encabezado tiene un error{donde}") from error
+    except ValueError as error:  # una fecha imposible, como 2027-02-31
+        raise ValueError("el encabezado tiene una fecha que no existe") from error
+    if not isinstance(propiedades, dict):
+        raise ValueError("el encabezado no tiene el formato 'propiedad: valor'")
+    if not propiedades.get("tipo"):
+        raise ValueError("falta tipo en el encabezado")
+    vence = propiedades.get("vence")
+    if vence not in (None, "") and not isinstance(vence, date):
+        raise ValueError(f"vence no es una fecha válida ({vence}); usa AAAA-MM-DD")
+
+
+def en_una_forma(texto):
+    # Texto con saltos "\n" y sin marca BOM, como lo entrega el cuadro de texto
+    return texto.removeprefix("\ufeff").replace("\r\n", "\n")
+
+
+def editar_nota(ruta, boveda, carpetas_escritura, original, nuevo, hoy):
+    # Reemplaza la nota completa. original = contenido exacto del archivo al empezar a editar.
+    # Devuelve True si escribió, False si no había cambios.
+    revisar_permiso(ruta, boveda, carpetas_escritura)
+    nuevo = en_una_forma(nuevo)
+    if nuevo == en_una_forma(original):
+        return False
+    lineas = poner_propiedad(nuevo.split("\n"), "actualizado", hoy.isoformat())
+    revisar_encabezado("\n".join(lineas))
+    if not ruta.exists():
+        raise ValueError("la nota ya no está en su carpeta: se movió, se renombró o se borró")
+    if leer(ruta) != original:
+        raise ValueError("la nota cambió en Obsidian mientras la editabas y no la sobrescribí. "
+                         "Copia tu texto, pulsa Cancelar y edítala de nuevo")
+    guardar(ruta, fin_de_linea(original).join(lineas))
     return True

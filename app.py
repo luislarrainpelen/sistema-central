@@ -1,14 +1,15 @@
-"""Centro de control (Fase 2): páginas Hoy, Proyectos, Hábitos y Listas.
+"""Centro de control: páginas Hoy, Proyectos, Hábitos, Listas y Notas.
 
 Layout: multipágina con st.navigation (barra lateral), cada página en centered.
 Las páginas son funciones de este archivo. Lee la bóveda en cada recarga (sin caché)
-y solo escribe por medio de escritor.py (hábitos y listas).
+y solo escribe por medio de escritor.py (hábitos, listas y notas).
 Abrir (desde la carpeta codigo):
     ..\\.venv\\Scripts\\python.exe -m streamlit run app.py
 
 Versión web (Streamlit Community Cloud): se activa si los Secrets tienen la sección
 [web]. Pide entrar con Google, lee las notas desde Drive y
 solo permite marcar hábitos hoy o ayer, y marcar, desmarcar y agregar en Listas.
+Las notas solo se ven.
 """
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -25,6 +26,7 @@ import escritor
 import habitos
 import lector
 import listas
+import navegador
 import ui
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
@@ -748,24 +750,235 @@ def pagina_listas():
     mostrar_problemas(boveda, errores, conflictos)
 
 
+# ---------- Página Notas ----------
+
+def abrir_nota(nota):
+    # Callback: abre la nota aquí mismo; los hábitos y las listas tienen su propia página
+    if nota["carpeta"] == "Habitos":
+        st.switch_page(PAGINA_HABITOS)
+    if nota["carpeta"] == "Listas":
+        if nota["propiedades"].get("tipo") == "lista":
+            st.session_state.lista_elegida = nota["nombre"]
+        st.switch_page(PAGINA_LISTAS)
+    st.session_state.nota_abierta = nota["id"]
+
+
+def cerrar_nota():
+    # Callback de «Notas»: con cambios sin guardar se queda en la edición
+    edicion = st.session_state.get("nota_edicion")
+    if edicion and st.session_state.texto_nota != escritor.en_una_forma(edicion["original"]):
+        avisar("error", "Tienes cambios sin guardar. Guárdalos o pulsa Cancelar.")
+        return
+    cancelar_edicion()
+    st.session_state.pop("nota_abierta", None)
+
+
+def empezar_edicion(nota):
+    # Callback del lápiz: guarda el contenido exacto del archivo, para saber después si cambió
+    try:
+        original = escritor.leer(nota["ruta"])
+    except (OSError, UnicodeDecodeError) as error:
+        avisar("error", f"No pude abrir la nota para editarla: {error}")
+        return
+    st.session_state.nota_edicion = {"ruta": nota["ruta"], "nombre": nota["nombre"], "carpeta": nota["carpeta"],
+                                     "original": original, "texto": escritor.en_una_forma(original)}
+
+
+def recordar_texto():
+    # Callback del cuadro: así el texto sin guardar sigue ahí al volver de otra página
+    st.session_state.nota_edicion["texto"] = st.session_state.texto_nota
+
+
+def cancelar_edicion():
+    st.session_state.pop("nota_edicion", None)
+
+
+def guardar_nota(edicion, boveda, carpetas_escritura):
+    # Callback de Guardar cambios: si falla, la edición sigue abierta con el texto escrito
+    try:
+        escribio = escritor.editar_nota(edicion["ruta"], boveda, carpetas_escritura, edicion["original"],
+                                        st.session_state.texto_nota, fecha_hoy())
+    except (ValueError, OSError) as error:
+        avisar("error", ui.texto_literal(f"No pude guardar: {error}."))
+        return
+    cancelar_edicion()
+    avisar("ok", ui.texto_literal(f"{edicion['nombre']}: {'cambios guardados' if escribio else 'sin cambios'}"))
+
+
+def boton_nota(nota, detalle, clave):
+    # Fila que abre una nota: "Mudanza · activo"
+    texto = ui.texto_literal(nota["nombre"]) + (f" :gray[· {ui.texto_literal(detalle)}]" if detalle else "")
+    st.button(texto, key=f"{clave}_{nota['id']}", type="tertiary", wrap=True, on_click=abrir_nota, args=(nota,))
+
+
+def mostrar_carpetas(todas, carpetas_datos):
+    for carpeta, (titulo, _) in navegador.CARPETAS.items():
+        if carpeta not in carpetas_datos:
+            continue  # la app no lee esta carpeta
+        propias = navegador.notas_de(todas, carpeta)
+        with st.expander(f"{titulo} ({len(propias)})", key=f"carpeta_{carpeta}"):
+            if not propias:
+                st.caption("Sin notas")
+            for nota in propias:
+                boton_nota(nota, nota["propiedades"].get("estado"), "abrir")
+
+
+def mostrar_resultados(todas, texto):
+    resultados = navegador.buscar(todas, texto)
+    if not resultados:
+        st.info(f"Ninguna nota contiene «{ui.texto_literal(texto)}».", icon=":material/info:")
+        return
+    st.caption("1 nota" if len(resultados) == 1 else f"{len(resultados)} notas")
+    for nota, parte in resultados:
+        with st.container(gap=None):
+            boton_nota(nota, navegador.CARPETAS[nota["carpeta"]][0], "resultado")
+            if parte:
+                antes, coincidencia, despues = map(ui.escapar, parte)
+                st.caption(f"{antes}**{coincidencia}**{despues}")
+
+
+def datos_principales(nota):
+    # "Proyecto · Activo · Actualizada 24/12/2026 · Vence 15/01/2027"
+    p = nota["propiedades"]
+    partes = [navegador.TIPOS[nota["carpeta"]]]
+    if p.get("estado"):
+        partes.append(str(p["estado"]).capitalize())
+    if p.get("actualizado"):
+        partes.append(f"Actualizada {lector.fecha_texto(p['actualizado'])}")
+    if p.get("vence"):
+        partes.append(f"Vence {lector.fecha_texto(p['vence'])}")
+    return " · ".join(partes)
+
+
+def contenido_con_enlaces(contenido, indice):
+    # Los [[enlaces]] se ven en color, o en gris si no están disponibles. No se pulsan.
+    def enlace(destino, visible):
+        texto = ui.texto_literal(visible)
+        if not destino or navegador.clave(destino) in indice:
+            return f":primary[{texto}]"
+        return f":gray[{texto} (no disponible)]"
+    # Dos espacios al final conservan los saltos de línea, como en Obsidian
+    return navegador.cambiar_enlaces(navegador.bajar_titulos(contenido), enlace).replace("\n", "  \n")
+
+
+def mostrar_enlaces(nota, todas, indice):
+    salientes, entrantes = st.columns(2)
+    with salientes:
+        st.markdown("**Enlaza a**")
+        enlaces = navegador.enlaza_a(nota, indice)
+        for destino, otra in enlaces:
+            if otra:
+                boton_nota(otra, navegador.TIPOS[otra["carpeta"]], "saliente")
+            else:
+                st.button(f"{ui.texto_literal(destino)} · no disponible", key=f"saliente_{destino}",
+                          type="tertiary", wrap=True, disabled=True)
+        if not enlaces:
+            st.caption("Ninguna nota")
+    with entrantes:
+        st.markdown("**La enlazan**")
+        enlaces = navegador.la_enlazan(nota, todas, indice)
+        for otra in enlaces:
+            boton_nota(otra, navegador.TIPOS[otra["carpeta"]], "entrante")
+        if not enlaces:
+            st.caption("Ninguna nota")
+
+
+def mostrar_nota(nota, todas, permiso):
+    titulo, contenido = navegador.titulo_y_contenido(nota)
+    indice = navegador.crear_indice(todas)
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.title(ui.texto_literal(titulo), width="stretch")
+        if not ES_WEB:
+            st.button("", key="editar_nota", icon=":material/edit:", type="tertiary", help="Editar",
+                      disabled=not permiso, on_click=empezar_edicion, args=(nota,))
+    mostrar_aviso()
+    st.caption(ui.texto_literal(datos_principales(nota)))
+    if not permiso and not ES_WEB:
+        st.warning(f"Para editar esta nota desde la app, agrega \"{nota['carpeta']}\" a escritura en config.toml.",
+                   icon=":material/warning:")
+    if nota["propiedades"].get("proximo_paso"):
+        st.markdown(f"**Próximo paso:** {ui.texto_literal(nota['propiedades']['proximo_paso'])}")
+    with st.container(border=True):
+        if contenido.strip():
+            st.markdown(contenido_con_enlaces(contenido, indice))
+        else:
+            st.caption("La nota no tiene texto.")
+    mostrar_enlaces(nota, todas, indice)
+
+
+def mostrar_edicion(edicion, boveda, carpetas_escritura):
+    # Un solo cuadro con la nota completa. El texto se conserva aunque cambies de página.
+    st.title(ui.texto_literal(edicion["nombre"]))
+    st.caption(f"{navegador.CARPETAS[edicion['carpeta']][0]} · Se edita la nota completa, con su encabezado")
+    st.text_area("Nota completa", edicion["texto"], key="texto_nota", height=560, label_visibility="collapsed",
+                 on_change=recordar_texto)
+    with st.container(horizontal=True):
+        st.button("Guardar cambios", type="primary", icon=":material/save:", on_click=guardar_nota,
+                  args=(edicion, boveda, carpetas_escritura))
+        st.button("Cancelar", on_click=cancelar_edicion)
+    mostrar_aviso()  # debajo de los botones: si va arriba, se corren cuando desaparece
+
+
+def pagina_notas():
+    ui.setup_page("Notas")
+    config, boveda, leidas, errores, conflictos = cargar_o_detener()
+    carpetas_escritura = config["carpetas"].get("escritura", [])
+    todas = navegador.preparar(leidas, boveda)
+    edicion = None if ES_WEB else st.session_state.get("nota_edicion")
+    abierta = st.session_state.get("nota_abierta")
+
+    if edicion or abierta:
+        st.space("small")  # sin esto, la barra superior tapa el botón
+        st.button("Notas", key="volver_notas", icon=":material/arrow_back:", type="tertiary", on_click=cerrar_nota)
+    if edicion:
+        # No depende de la nota leída: pudo cambiar o moverse en Obsidian
+        mostrar_edicion(edicion, boveda, carpetas_escritura)
+        return
+    if abierta:
+        nota = next((n for n in todas if n["id"] == abierta), None)
+        if nota:
+            mostrar_nota(nota, todas, escritor.ruta_permitida(nota["ruta"], boveda, carpetas_escritura))
+        else:
+            mostrar_aviso()
+            st.info("No encuentro esta nota. Puede que se haya movido o que su encabezado tenga un error.",
+                    icon=":material/info:")
+            mostrar_problemas(boveda, errores, conflictos)
+        return
+
+    st.title("Notas")
+    mostrar_aviso()
+    texto = st.text_input("Buscar", key="buscar_notas", placeholder="Buscar en nombres y texto", type="search",
+                          icon=":material/search:", label_visibility="collapsed", persist_state="page")
+    if texto.strip():
+        mostrar_resultados(todas, texto)
+    else:
+        mostrar_carpetas(todas, config["carpetas"]["datos"])
+    mostrar_problemas(boveda, errores, conflictos)
+
+
 # ---------- Navegación ----------
 
 if ES_WEB:
     exigir_login()
     mostrar_botones_web()
 
-# Hoy enlaza a esta página, por eso tiene nombre propio
+# Páginas con nombre propio: otras páginas llevan a ellas
 PAGINA_PROYECTOS = st.Page(pagina_proyectos, title="Proyectos", icon=":material/folder:", url_path="proyectos",
                            help="Proyectos activos con su área, próximo paso y fechas.")
+PAGINA_HABITOS = st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
+                         help="Resumen semanal y mensual, calendario y registro de hábitos."
+                              + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos."))
+PAGINA_LISTAS = st.Page(pagina_listas, title="Listas", icon=":material/checklist:", url_path="listas",
+                        help="Listas de la bóveda, con sus pendientes y completados.")
 
 pagina = st.navigation([
     st.Page(pagina_hoy, title="Hoy", icon=":material/today:", default=True,
             help="Hábitos del día y proyectos que vencen en los próximos 7 días."),
     PAGINA_PROYECTOS,
-    st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
-            help="Resumen semanal y mensual, calendario y registro de hábitos."
-                 + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos.")),
-    st.Page(pagina_listas, title="Listas", icon=":material/checklist:", url_path="listas",
-            help="Listas de la bóveda, con sus pendientes y completados."),
+    PAGINA_HABITOS,
+    PAGINA_LISTAS,
+    st.Page(pagina_notas, title="Notas", icon=":material/description:", url_path="notas",
+            help="Proyectos, áreas y recursos: buscar, leer y seguir sus enlaces."
+                 + ("" if ES_WEB else " Permite editarlos.")),
 ])
 pagina.run()

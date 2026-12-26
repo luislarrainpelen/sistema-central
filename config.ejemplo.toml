@@ -25,10 +25,11 @@ estructura = [
 # Carpetas que la app puede leer. Todo lo demás (raíz, privado/, Eventos.md...) queda fuera.
 datos = ["Proyectos", "Areas", "Habitos", "Listas", "Recursos", "ia"]
 
-# Carpetas donde la app puede escribir: hábitos (crear, editar, marcar y borrar)
-# y listas (marcar, desmarcar, agregar, editar y borrar casillas).
+# Carpetas donde la app puede escribir: hábitos (crear, editar, marcar y borrar),
+# listas (marcar, desmarcar, agregar, editar y borrar casillas)
+# y notas de Proyectos, Areas y Recursos (solo editar).
 # La app nunca escribe fuera de ellas.
-escritura = ["Habitos", "Listas"]
+escritura = ["Habitos", "Listas", "Proyectos", "Areas", "Recursos"]
 
 # Carpetas que podrá leer la IA (Fase 5). Vacía hasta decidirlo.
 ia_permitidas = []

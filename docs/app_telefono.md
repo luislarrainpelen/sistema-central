@@ -1,6 +1,6 @@
 # Versión para el teléfono
 
-Esta guía publica la app en Streamlit Community Cloud para verla, marcar hábitos y usar tus listas desde el teléfono. Es opcional: la app del PC funciona sin nada de esto.
+Esta guía publica la app en Streamlit Community Cloud para verla, marcar hábitos, usar tus listas y leer tus notas desde el teléfono. Es opcional: la app del PC funciona sin nada de esto.
 
 Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos probados en diciembre de 2026.
 
@@ -22,7 +22,7 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 
 1. En Drive, busca la carpeta de tu bóveda. Si la respaldas desde el PC, está en **Ordenadores**.
 2. Comparte con el correo de la cuenta de servicio, sin notificar:
-   - `Proyectos` como **Lector**.
+   - `Proyectos`, `Areas` y `Recursos` como **Lector**. Las notas se editan en el PC o en Obsidian.
    - `Habitos` como **Editor**, o como **Lector** si no quieres marcar hábitos desde el teléfono.
    - `Listas` como **Editor**, o como **Lector** si solo quieres verlas.
 3. No compartas la bóveda completa ni carpetas privadas.
@@ -69,13 +69,14 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 ## 7. Comprobar
 
 1. En una ventana de incógnito solo debe aparecer «Entrar con Google».
-2. Con tu cuenta debes ver Proyectos, Hábitos y Listas, sin las opciones de crear, editar ni eliminar.
+2. Con tu cuenta debes ver Proyectos, Hábitos, Listas y Notas, sin las opciones de crear, editar ni eliminar.
 3. Al marcar un hábito, la fecha debe aparecer en su nota. Al marcar o agregar un elemento en Listas, el cambio debe aparecer en la nota de esa lista.
 4. Cuando todo funcione, borra de tu PC los JSON y cualquier copia de los Secrets.
 
 ## Si ya tenías la app publicada
 
-Para agregar Listas, comparte la carpeta `Listas` con la cuenta de servicio (paso 2) y suma `"Listas"` a `datos` y a `escritura` en los Secrets (paso 6).
+- **Listas:** comparte la carpeta `Listas` con la cuenta de servicio (paso 2) y suma `"Listas"` a `datos` y a `escritura` en los Secrets (paso 6).
+- **Notas:** comparte `Areas` y `Recursos` como **Lector** (paso 2) y suma `"Areas"` y `"Recursos"` solo a `datos` (paso 6).
 
 ## Ten en cuenta
 
