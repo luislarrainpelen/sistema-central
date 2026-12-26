@@ -11,6 +11,7 @@ Versión web (Streamlit Community Cloud): se activa si los Secrets tienen la sec
 solo permite marcar hábitos hoy o ayer, y marcar, desmarcar y agregar en Listas.
 Las notas solo se ven.
 """
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -861,6 +862,13 @@ def datos_principales(nota):
     return " · ".join(partes)
 
 
+def texto_fuente(fuente):
+    # Una dirección web se puede pulsar (se abre en otra pestaña); lo demás se muestra tal cual
+    texto = ui.texto_literal(fuente)
+    direccion = str(fuente).strip()
+    return f"[{texto}](<{direccion}>)" if re.fullmatch(r"https?://[^\s<>]+", direccion) else texto
+
+
 def contenido_con_enlaces(contenido, indice):
     # Los [[enlaces]] se ven en color, o en gris si no están disponibles. No se pulsan.
     def enlace(destino, visible):
@@ -909,6 +917,8 @@ def mostrar_nota(nota, todas, permiso):
                    icon=":material/warning:")
     if nota["propiedades"].get("proximo_paso"):
         st.markdown(f"**Próximo paso:** {ui.texto_literal(nota['propiedades']['proximo_paso'])}")
+    if nota["propiedades"].get("fuente"):
+        st.markdown(f"**Fuente:** {texto_fuente(nota['propiedades']['fuente'])}")
     with st.container(border=True):
         if contenido.strip():
             st.markdown(contenido_con_enlaces(contenido, indice))
