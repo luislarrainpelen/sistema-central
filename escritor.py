@@ -7,6 +7,9 @@ Reglas (decididas el 21/12/2026):
 - Hábitos: crea la nota con la plantilla de Nota.md, cambia frecuencia, área y
   las secciones de texto, o borra la nota (con confirmación en la app).
   No renombra notas ni toca el registro al editar.
+- Listas: marca, desmarca, agrega, edita y borra casillas, y pone la fecha de hoy
+  en actualizado. No crea ni borra listas. Antes de cambiar una casilla la busca
+  de nuevo en la nota, por si la lista cambió mientras la página estaba abierta.
 - Respeta el fin de línea de cada nota (Windows "\r\n" o Android "\n").
 """
 import re
@@ -14,6 +17,7 @@ import unicodedata
 from datetime import date, timedelta
 
 import habitos
+import listas
 
 CARPETA_HABITOS = "Habitos"
 SECCION_DEFINICION = "## Qué cuenta como cumplido"
@@ -223,3 +227,94 @@ def eliminar_habito(ruta, boveda, carpetas_escritura):
     # Borra la nota del hábito de verdad (no pasa por la papelera)
     revisar_permiso(ruta, boveda, carpetas_escritura)
     ruta.unlink()
+
+
+# ---------- Listas ----------
+
+def texto_elemento(texto):
+    # Texto de una casilla, en una sola línea
+    limpio = " ".join(texto.split())
+    if not limpio:
+        raise ValueError("escribe un texto")
+    return limpio
+
+
+def ubicar(lineas, elemento):
+    # Busca la casilla en la versión actual de la nota: mismo texto y misma posición,
+    # o la única con ese texto. Lanza ValueError si ya no está o hay dudas.
+    principales = listas.leer_elementos(lineas)
+    todas = principales + [s for e in principales for s in e["subcasillas"]]
+    iguales = [c for c in todas if (c["texto"], c["principal"]) == (elemento["texto"], elemento["principal"])]
+    misma = [c for c in iguales if c["numero"] == elemento["numero"]]
+    if misma:
+        return misma[0]
+    if len(iguales) != 1:
+        raise ValueError("la lista cambió mientras la mirabas; inténtalo de nuevo")
+    return iguales[0]
+
+
+def marcar_elemento(lineas, elemento, hecho):
+    # Marca o desmarca solo esa casilla. None si ya estaba así.
+    actual = ubicar(lineas, elemento)
+    if actual["hecho"] == hecho:
+        return None
+    nueva = listas.PATRON_CASILLA.sub(lambda m: f"{m[1]}{m[2]}{'x' if hecho else ' '}{m[4]}{m[5]}{m[6]}",
+                                      lineas[actual["linea"]])
+    return lineas[:actual["linea"]] + [nueva] + lineas[actual["linea"] + 1:]
+
+
+def agregar_elemento(lineas, texto):
+    # Agrega un elemento principal después del último de la lista
+    nueva = f"- [ ] {texto_elemento(texto)}"
+    elementos = listas.leer_elementos(lineas)
+    if elementos:
+        fin = elementos[-1]["fin"]
+        return lineas[:fin] + [nueva] + lineas[fin:]
+    while lineas and not lineas[-1].strip():
+        lineas = lineas[:-1]
+    return lineas + ["", nueva, ""]
+
+
+def agregar_subcasilla(lineas, elemento, texto):
+    # Agrega una subcasilla al final del elemento, con la sangría de las que ya tiene
+    actual = ubicar(lineas, elemento)
+    sangria = actual["subcasillas"][0]["sangria"] if actual["subcasillas"] else "\t"
+    nueva = f"{sangria}- [ ] {texto_elemento(texto)}"
+    return lineas[:actual["fin"]] + [nueva] + lineas[actual["fin"]:]
+
+
+def editar_elemento(lineas, elemento, texto):
+    # Cambia solo el texto de la casilla. None si es el mismo.
+    nuevo = texto_elemento(texto)
+    if nuevo == elemento["texto"]:
+        return None
+    actual = ubicar(lineas, elemento)
+    nueva = listas.PATRON_CASILLA.sub(lambda m: f"{m[1]}{m[2]}{m[3]}{m[4]}{nuevo}{m[6]}", lineas[actual["linea"]])
+    return lineas[:actual["linea"]] + [nueva] + lineas[actual["linea"] + 1:]
+
+
+def borrar_elemento(lineas, elemento):
+    # Borra la casilla y, si es principal, todo lo que tiene con sangría debajo
+    actual = ubicar(lineas, elemento)
+    if actual["fin"] - actual["linea"] != elemento["fin"] - elemento["linea"]:
+        raise ValueError("el elemento cambió mientras lo mirabas; inténtalo de nuevo")
+    return lineas[:actual["linea"]] + lineas[actual["fin"]:]
+
+
+def cambiar_lista(texto, hoy, accion, *datos):
+    # Aplica una de las acciones anteriores al texto de la nota y actualiza la fecha.
+    # Devuelve el texto nuevo, o None si no hay nada que cambiar.
+    lineas = accion(re.split(r"\r?\n", texto), *datos)
+    if lineas is None:
+        return None
+    return fin_de_linea(texto).join(poner_propiedad(lineas, "actualizado", hoy.isoformat()))
+
+
+def modificar_lista(ruta, boveda, carpetas_escritura, hoy, accion, *datos):
+    # Cambia una lista de la bóveda local. Devuelve True si escribió.
+    revisar_permiso(ruta, boveda, carpetas_escritura)
+    nuevo = cambiar_lista(leer(ruta), hoy, accion, *datos)
+    if nuevo is None:
+        return False
+    guardar(ruta, nuevo)
+    return True

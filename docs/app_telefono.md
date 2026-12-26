@@ -1,6 +1,6 @@
 # Versión para el teléfono
 
-Esta guía publica la app en Streamlit Community Cloud para verla y marcar hábitos desde el teléfono. Es opcional: la app del PC funciona sin nada de esto.
+Esta guía publica la app en Streamlit Community Cloud para verla, marcar hábitos y usar tus listas desde el teléfono. Es opcional: la app del PC funciona sin nada de esto.
 
 Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos probados en diciembre de 2026.
 
@@ -24,6 +24,7 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 2. Comparte con el correo de la cuenta de servicio, sin notificar:
    - `Proyectos` como **Lector**.
    - `Habitos` como **Editor**, o como **Lector** si no quieres marcar hábitos desde el teléfono.
+   - `Listas` como **Editor**, o como **Lector** si solo quieres verlas.
 3. No compartas la bóveda completa ni carpetas privadas.
 
 ## 3. GitHub: tu repositorio
@@ -59,7 +60,7 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 
    | Sección | De dónde sale |
    |---|---|
-   | `[web]` | Lo escribes tú. `correo` es la única cuenta que puede entrar. Sin `escritura`, la web es solo para ver. |
+   | `[web]` | Lo escribes tú. `correo` es la única cuenta que puede entrar. `datos` son las carpetas que se leen y `escritura` las que se pueden cambiar. Sin `escritura`, la web es solo para ver. |
    | `[auth]` | Del cliente del paso 5. `redirect_uri` debe ser idéntico al que pusiste en Google. |
    | `[cuenta_servicio]` | Del JSON del paso 1. Copia `private_key` completa, entre comillas y con sus `\n`. |
 
@@ -68,13 +69,17 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 ## 7. Comprobar
 
 1. En una ventana de incógnito solo debe aparecer «Entrar con Google».
-2. Con tu cuenta debes ver Proyectos y Hábitos, sin las opciones de crear, editar ni eliminar.
-3. Al marcar un hábito, la fecha debe aparecer en su nota.
+2. Con tu cuenta debes ver Proyectos, Hábitos y Listas, sin las opciones de crear, editar ni eliminar.
+3. Al marcar un hábito, la fecha debe aparecer en su nota. Al marcar o agregar un elemento en Listas, el cambio debe aparecer en la nota de esa lista.
 4. Cuando todo funcione, borra de tu PC los JSON y cualquier copia de los Secrets.
+
+## Si ya tenías la app publicada
+
+Para agregar Listas, comparte la carpeta `Listas` con la cuenta de servicio (paso 2) y suma `"Listas"` a `datos` y a `escritura` en los Secrets (paso 6).
 
 ## Ten en cuenta
 
-- **Los cambios no son inmediatos en Obsidian.** Lo que marcas se escribe en Drive y llega a Obsidian cuando tu PC está encendido y sincroniza. No edites esa misma nota mientras tanto, para evitar conflictos.
+- **Los cambios no son inmediatos en Obsidian.** Lo que marcas o agregas se escribe en Drive y llega a Obsidian cuando tu PC está encendido y sincroniza. No edites esa misma nota mientras tanto, para evitar conflictos.
 - La app vuelve a leer las notas cada 5 minutos, o al pulsar «Actualizar notas».
 - «Hoy» se calcula con la hora de Chile. Para usar otra zona, cambia `America/Santiago` en `app.py`.
 - Si aparece «No pude leer las notas de Drive» después de subir código, reinicia la app con **Reboot** en share.streamlit.io. Si sigue igual, el motivo está en **Manage app**, en la línea que empieza con `Error al leer Drive:`.

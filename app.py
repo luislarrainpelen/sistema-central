@@ -1,14 +1,14 @@
-"""Centro de control (Fase 2): páginas Hoy, Proyectos y Hábitos.
+"""Centro de control (Fase 2): páginas Hoy, Proyectos, Hábitos y Listas.
 
 Layout: multipágina con st.navigation (barra lateral), cada página en centered.
 Las páginas son funciones de este archivo. Lee la bóveda en cada recarga (sin caché)
-y solo escribe por medio de escritor.py (marcar, crear, editar y eliminar hábitos).
+y solo escribe por medio de escritor.py (hábitos y listas).
 Abrir (desde la carpeta codigo):
     ..\\.venv\\Scripts\\python.exe -m streamlit run app.py
 
 Versión web (Streamlit Community Cloud): se activa si los Secrets tienen la sección
 [web]. Pide entrar con Google, lee las notas desde Drive y
-solo permite marcar hábitos hoy o ayer.
+solo permite marcar hábitos hoy o ayer, y marcar, desmarcar y agregar en Listas.
 """
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -24,6 +24,7 @@ import drive
 import escritor
 import habitos
 import lector
+import listas
 import ui
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
@@ -82,9 +83,16 @@ def marcar_en_drive(habito, fecha, boveda, carpetas_escritura):
     # Marca el hábito en Drive y olvida las notas leídas, para volver a bajarlas
     escritor.revisar_fecha(fecha, fecha_hoy())
     escritor.revisar_permiso(habito["ruta"], boveda, carpetas_escritura)
-    escrito = drive.marcar(dict(st.secrets["cuenta_servicio"]), habito["id_drive"], fecha)
-    leer_drive.clear()
-    return escrito
+    return modificar_en_drive(habito["id_drive"],
+                              lambda texto: escritor.agregar_al_registro(texto, f"{fecha:%d/%m/%Y}"))
+
+
+def modificar_en_drive(id_nota, cambiar):
+    # Olvida las notas leídas aunque falle, para mostrar la versión actual
+    try:
+        return drive.modificar(dict(st.secrets["cuenta_servicio"]), id_nota, cambiar)
+    finally:
+        leer_drive.clear()
 
 
 def fecha_hoy():
@@ -237,7 +245,7 @@ def pagina_hoy():
     hoy = fecha_hoy()
     st.title("Hoy")
     st.caption(f"{DIAS_SEMANA[hoy.weekday()]} {hoy:%d/%m/%Y}")
-    mostrar_aviso_habitos()
+    mostrar_aviso()
     config, boveda, notas, errores, conflictos = cargar_o_detener()
     carpetas_escritura = config["carpetas"].get("escritura", [])
     lista = leer_lista_habitos(config, notas)
@@ -318,12 +326,12 @@ def texto_racha(cantidad, unidad):
 
 def avisar(tipo, texto):
     # Guarda un aviso para mostrarlo después de recargar la página
-    st.session_state.aviso_habitos = (tipo, texto)
+    st.session_state.aviso = (tipo, texto)
 
 
-def mostrar_aviso_habitos():
+def mostrar_aviso():
     # Muestra (una sola vez) el resultado de la última acción
-    aviso = st.session_state.pop("aviso_habitos", None)
+    aviso = st.session_state.pop("aviso", None)
     if not aviso:
         return
     tipo, texto = aviso
@@ -530,7 +538,7 @@ def pagina_habitos():
     ui.setup_page("Hábitos")
     st.title("Hábitos")
     st.caption("Semanales: avance de la semana. Diarios: avance del mes. Marca lo que cumpliste hoy o ayer.")
-    mostrar_aviso_habitos()
+    mostrar_aviso()
     config, boveda, notas, errores, conflictos = cargar_o_detener()
     carpetas_escritura = config["carpetas"].get("escritura", [])
     areas = habitos.areas_disponibles(notas)
@@ -557,6 +565,154 @@ def pagina_habitos():
     mostrar_problemas(boveda, errores, conflictos)
 
 
+# ---------- Página Listas ----------
+
+def cambiar_lista(lista, contexto, accion, *datos):
+    # Aplica un cambio a la lista, en la bóveda o en Drive. En la web solo marcar y agregar.
+    boveda, carpetas_escritura, ids = contexto
+    if not ES_WEB:
+        return escritor.modificar_lista(lista["ruta"], boveda, carpetas_escritura, fecha_hoy(), accion, *datos)
+    if accion not in (escritor.marcar_elemento, escritor.agregar_elemento):
+        raise ValueError("este cambio solo se puede hacer en el PC")
+    escritor.revisar_permiso(lista["ruta"], boveda, carpetas_escritura)
+    return modificar_en_drive(ids[lista["ruta"]],
+                              lambda texto: escritor.cambiar_lista(texto, fecha_hoy(), accion, *datos))
+
+
+def marcar_casilla(clave, lista, contexto, elemento):
+    # Callback de cada casilla: guarda en la nota el valor que quedó en pantalla
+    try:
+        cambiar_lista(lista, contexto, escritor.marcar_elemento, elemento, st.session_state[clave])
+    except (ValueError, OSError, GoogleAuthError) as error:
+        avisar("error", f"No pude cambiar «{elemento['texto']}»: {error}")
+        # Cambia las claves de las casillas, para que vuelvan a mostrar lo que dice la nota
+        st.session_state.fallos_listas = st.session_state.get("fallos_listas", 0) + 1
+
+
+def agregar_a_lista(clave, lista, contexto):
+    # Callback de Agregar: si falla, el texto escrito no se pierde
+    try:
+        cambiar_lista(lista, contexto, escritor.agregar_elemento, st.session_state[clave])
+        st.session_state[clave] = ""
+    except (ValueError, OSError, GoogleAuthError) as error:
+        avisar("error", f"No pude agregar el elemento: {error}")
+
+
+def guardar_dialogo(mensaje, lista, contexto, accion, *datos):
+    # Aplica un cambio desde la ventana de edición y la cierra si resultó
+    try:
+        cambiar_lista(lista, contexto, accion, *datos)
+    except (ValueError, OSError) as error:
+        st.error(f"No pude guardar: {error}", icon=":material/error:")
+        return
+    avisar("ok", mensaje)
+    st.rerun()
+
+
+def texto_borrar(elemento):
+    # "Quiero borrar este elemento y sus 3 subcasillas"
+    if not elemento["principal"]:
+        return "Quiero borrar esta subcasilla"
+    cantidad = len(elemento["subcasillas"])
+    if elemento["fin"] - elemento["linea"] > cantidad + 1:
+        return "Quiero borrar este elemento y todo lo que tiene debajo en la nota"
+    if cantidad == 0:
+        return "Quiero borrar este elemento"
+    return f"Quiero borrar este elemento y {'su subcasilla' if cantidad == 1 else f'sus {cantidad} subcasillas'}"
+
+
+@st.dialog("Editar elemento")
+def dialogo_elemento(elemento, lista, contexto):
+    with st.form("form_elemento", border=False):
+        texto = st.text_input("Texto", elemento["texto"])
+        if st.form_submit_button("Guardar cambios", type="primary", icon=":material/save:"):
+            guardar_dialogo("Cambios guardados", lista, contexto, escritor.editar_elemento, elemento, texto)
+    if elemento["principal"]:
+        with st.form("form_subcasilla", border=False):
+            nueva = st.text_input("Nueva subcasilla", placeholder="Pedir cajas")
+            if st.form_submit_button("Agregar subcasilla", icon=":material/add:"):
+                guardar_dialogo("Subcasilla agregada", lista, contexto, escritor.agregar_subcasilla, elemento, nueva)
+    st.divider()
+    confirmo = st.checkbox(texto_borrar(elemento))
+    if st.button("Borrar elemento", icon=":material/delete:", disabled=not confirmo):
+        guardar_dialogo("Elemento borrado", lista, contexto, escritor.borrar_elemento, elemento)
+
+
+def etiqueta_elemento(elemento):
+    # Texto tachado si está marcado, y avance de sus subcasillas ("1 de 3")
+    texto = ui.texto_literal(listas.texto_visible(elemento["texto"]))
+    if elemento["hecho"]:
+        texto = f"~~{texto}~~"
+    subcasillas = elemento["subcasillas"]
+    if subcasillas:
+        texto += f" :gray[· {sum(s['hecho'] for s in subcasillas)} de {len(subcasillas)}]"
+    return texto
+
+
+def mostrar_casilla(elemento, lista, contexto, permiso):
+    # Una fila: casilla y, solo en el PC, el lápiz para editar
+    fallos = st.session_state.get("fallos_listas", 0)
+    clave = f"{lista['nombre']}_{elemento['numero']}_{elemento['texto']}_{elemento['hecho']}_{fallos}"
+    with st.container(horizontal=True, vertical_alignment="center"):
+        if not elemento["principal"]:
+            st.space("small")
+        with st.container(width="stretch"):  # así un texto largo conserva la sangría en el teléfono
+            st.checkbox(etiqueta_elemento(elemento), elemento["hecho"], key=f"casilla_{clave}", wrap=True,
+                        disabled=not permiso, on_change=marcar_casilla,
+                        args=(f"casilla_{clave}", lista, contexto, elemento))
+        if not ES_WEB and st.button("", key=f"lapiz_{clave}", icon=":material/edit:", type="tertiary",
+                                    disabled=not permiso, help="Editar"):
+            dialogo_elemento(elemento, lista, contexto)
+
+
+def mostrar_elementos(elementos, lista, contexto, permiso):
+    with st.container(gap="small" if ES_WEB else None):
+        for elemento in elementos:
+            mostrar_casilla(elemento, lista, contexto, permiso)
+            for subcasilla in elemento["subcasillas"]:
+                mostrar_casilla(subcasilla, lista, contexto, permiso)
+
+
+def mostrar_lista(lista, contexto, permiso):
+    cantidad = len(lista["pendientes"])
+    st.subheader(lista["nombre"])
+    st.caption(f"{cantidad} {'pendiente' if cantidad == 1 else 'pendientes'}"
+               + (f" · Actualizada {lector.fecha_texto(lista['actualizado'])}" if lista["actualizado"] else ""))
+    clave = f"nuevo_{lista['nombre']}"
+    with st.form(f"form_{clave}", border=False):
+        with st.container(horizontal=True):
+            st.text_input("Nuevo elemento", key=clave, placeholder="Nuevo elemento", label_visibility="collapsed")
+            st.form_submit_button("Agregar", type="primary", icon=":material/add:", disabled=not permiso,
+                                  on_click=agregar_a_lista, args=(clave, lista, contexto))
+    mostrar_elementos(lista["pendientes"], lista, contexto, permiso)
+    if lista["completados"]:
+        with st.expander(f"Completados ({len(lista['completados'])})", key=f"completados_{lista['nombre']}"):
+            mostrar_elementos(lista["completados"], lista, contexto, permiso)
+
+
+def pagina_listas():
+    ui.setup_page("Listas")
+    st.title("Listas")
+    mostrar_aviso()
+    config, boveda, notas, errores, conflictos = cargar_o_detener()
+    carpetas_escritura = config["carpetas"].get("escritura", [])
+    todas = {lista["nombre"]: lista for lista in listas.leer_listas(notas)}
+    if not todas:
+        st.info("No hay listas. Crea una en Obsidian, en Listas/, con tipo: lista.", icon=":material/info:")
+    else:
+        inicial = listas.LISTA_INICIAL if listas.LISTA_INICIAL in todas else next(iter(todas))
+        nombre = st.pills("Lista", list(todas), default=inicial, required=True, key="lista_elegida",
+                          format_func=lambda n: f"{n} · {len(todas[n]['pendientes'])}",
+                          label_visibility="collapsed")
+        lista = todas[nombre]
+        permiso = escritor.ruta_permitida(lista["ruta"], boveda, carpetas_escritura)
+        if not permiso and not ES_WEB:
+            st.warning("Para cambiar las listas desde la app, agrega \"Listas\" a escritura en config.toml.",
+                       icon=":material/warning:")
+        mostrar_lista(lista, (boveda, carpetas_escritura, config.get("ids", {})), permiso)
+    mostrar_problemas(boveda, errores, conflictos)
+
+
 # ---------- Navegación ----------
 
 if ES_WEB:
@@ -574,5 +730,7 @@ pagina = st.navigation([
     st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
             help="Resumen semanal y mensual, calendario y registro de hábitos."
                  + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos.")),
+    st.Page(pagina_listas, title="Listas", icon=":material/checklist:", url_path="listas",
+            help="Listas de la bóveda, con sus pendientes y completados."),
 ])
 pagina.run()

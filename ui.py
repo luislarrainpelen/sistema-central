@@ -30,6 +30,6 @@ def setup_page(title, icon=":material/eco:", wide=False):
         layout="wide" if wide else "centered",
         # Con toolbarMode = "minimal" el menú (⋮) solo aparece si tiene alguna opción;
         # esta opción lo hace visible y con él el selector de tema (Claro, Oscuro, Sistema).
-        menu_items={"About": "Centro de control del Sistema de conocimiento. Lee la bóveda y solo escribe en las notas de hábitos."},
+        menu_items={"About": "Centro de control del Sistema de conocimiento. Lee la bóveda y solo escribe en las notas de hábitos y listas."},
     )
     st.html(_CSS)

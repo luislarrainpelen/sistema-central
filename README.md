@@ -1,8 +1,8 @@
 # Sistema central
 
-Centro de control personal para una bóveda de Obsidian, hecho con Python y Streamlit. Muestra los proyectos activos con su próximo paso y permite llevar un registro de hábitos. Los datos son notas Markdown que siguen siendo tuyas y se pueden abrir sin la app.
+Centro de control personal para una bóveda de Obsidian, hecho con Python y Streamlit. Muestra los proyectos activos con su próximo paso y permite llevar un registro de hábitos y usar listas con casillas. Los datos son notas Markdown que siguen siendo tuyas y se pueden abrir sin la app.
 
-> **In English:** a personal dashboard for an Obsidian vault, built with Python and Streamlit. It lists active projects and tracks habits, storing everything as plain Markdown notes. It runs locally on your PC, with an optional login-protected web version for your phone. The interface and docs are in Spanish.
+> **In English:** a personal dashboard for an Obsidian vault, built with Python and Streamlit. It lists active projects, tracks habits and manages checklists, storing everything as plain Markdown notes. It runs locally on your PC, with an optional login-protected web version for your phone. The interface and docs are in Spanish.
 
 Es un proyecto personal en desarrollo, que se construye por etapas.
 
@@ -11,7 +11,8 @@ Es un proyecto personal en desarrollo, que se construye por etapas.
 - **Hoy:** la página inicial. Muestra los hábitos del día, con un botón para marcarlos, y los proyectos atrasados o que vencen en los próximos 7 días.
 - **Proyectos:** lista los proyectos activos con su área, próximo paso y fechas.
 - **Hábitos:** resumen semanal y mensual, gráficos, rachas y registro. Permite crear, editar, marcar (hoy o ayer) y eliminar hábitos.
-- **Versión para el teléfono (opcional):** muestra lo mismo desde Google Drive y permite marcar hábitos, con acceso solo para tu cuenta de Google.
+- **Listas:** muestra cada lista con sus pendientes y completados. Permite marcar, desmarcar, agregar, editar y borrar elementos, con un nivel de subcasillas. Las listas se crean y se eliminan en Obsidian.
+- **Versión para el teléfono (opcional):** muestra lo mismo desde Google Drive y permite marcar hábitos, y marcar, desmarcar y agregar elementos en las listas, con acceso solo para tu cuenta de Google.
 
 La app no usa IA. Solo lee las carpetas que indicas en la configuración y solo escribe en las de la clave `escritura`.
 
@@ -91,6 +92,22 @@ Leer al menos 10 páginas.
 - [x] 15/01/2026
 ```
 
+Una lista es una nota dentro de `Listas/`. Las subcasillas van con sangría (tabulación o espacios) debajo de su elemento, en un solo nivel. La app pone la fecha de hoy en `actualizado` con cada cambio:
+
+```markdown
+---
+tipo: lista
+estado: activa
+actualizado: 2026-01-15
+---
+# Mudanza
+
+- [ ] Preparar
+	- [x] Medir los muebles
+	- [ ] Pedir cajas
+- [ ] Avisar el cambio de dirección
+```
+
 ## Versión para el teléfono
 
 Se publica en Streamlit Community Cloud y lee las notas desde Google Drive. Los pasos están en [docs/app_telefono.md](docs/app_telefono.md).
@@ -102,8 +119,9 @@ Se publica en Streamlit Community Cloud y lee las notas desde Google Drive. Los 
 | `app.py` | Páginas de la app y versión web |
 | `lector.py` | Lee las notas de la bóveda |
 | `habitos.py` | Calcula avances y rachas |
+| `listas.py` | Lee las casillas de las listas |
 | `escritor.py` | Única parte que escribe en la bóveda local |
-| `drive.py` | Lee las notas de Drive y marca hábitos en la versión web |
+| `drive.py` | Lee las notas de Drive y guarda los cambios de la versión web |
 | `ui.py` | Configuración visual común |
 | `crear_boveda.py` | Crea las carpetas de la bóveda |
 

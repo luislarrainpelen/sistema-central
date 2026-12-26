@@ -1,16 +1,14 @@
 """Conexión con Drive para la versión web (Fase 2). La app del PC no usa este archivo.
 
 Descarga las notas .md de las carpetas compartidas con la cuenta de servicio,
-para que lector.py las lea igual que en el PC. Solo escribe al marcar un hábito:
-agrega la fecha a la nota que ya existe. No crea ni borra archivos.
+para que lector.py las lea igual que en el PC. Solo escribe al marcar un hábito o
+cambiar una lista, en la nota que ya existe. No crea ni borra archivos.
 """
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.service_account import Credentials
 
-import escritor
-
 LEER = ["https://www.googleapis.com/auth/drive.readonly"]
-ESCRIBIR = ["https://www.googleapis.com/auth/drive"]  # solo se usa al marcar
+ESCRIBIR = ["https://www.googleapis.com/auth/drive"]  # solo se usa al modificar una nota
 URL = "https://www.googleapis.com/drive/v3/files"
 URL_SUBIR = "https://www.googleapis.com/upload/drive/v3/files"
 CARPETA = "application/vnd.google-apps.folder"
@@ -80,12 +78,11 @@ def descargar(cuenta, carpetas_datos, destino):
     return ids, faltan
 
 
-def marcar(cuenta, id_nota, fecha):
-    # Baja la versión actual de la nota, agrega la fecha y la sube.
-    # Devuelve True si escribió, False si ya estaba marcada.
+def modificar(cuenta, id_nota, cambiar):
+    # Baja la versión actual de la nota, le aplica la función cambiar y la sube.
+    # Devuelve True si escribió, False si no había nada que cambiar.
     sesion = conectar(cuenta, ESCRIBIR)
-    texto = pedir(sesion, f"{URL}/{id_nota}", {"alt": "media"}).content.decode("utf-8")
-    nuevo = escritor.agregar_al_registro(texto, fecha.strftime("%d/%m/%Y"))
+    nuevo = cambiar(pedir(sesion, f"{URL}/{id_nota}", {"alt": "media"}).content.decode("utf-8"))
     if nuevo is None:
         return False
     respuesta = sesion.patch(f"{URL_SUBIR}/{id_nota}", params={"uploadType": "media"},
