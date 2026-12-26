@@ -811,12 +811,23 @@ def boton_nota(nota, detalle, clave):
     st.button(texto, key=f"{clave}_{nota['id']}", type="tertiary", wrap=True, on_click=abrir_nota, args=(nota,))
 
 
+def desplegar_carpetas(claves, abrir):
+    # Callback: abre o cierra todas las carpetas
+    for clave in claves:
+        st.session_state[clave] = abrir
+
+
 def mostrar_carpetas(todas, carpetas_datos):
-    for carpeta, (titulo, _) in navegador.CARPETAS.items():
-        if carpeta not in carpetas_datos:
-            continue  # la app no lee esta carpeta
-        propias = navegador.notas_de(todas, carpeta)
-        with st.expander(f"{titulo} ({len(propias)})", key=f"carpeta_{carpeta}"):
+    # Solo las carpetas que la app lee
+    claves = {carpeta: f"carpeta_{carpeta}" for carpeta in navegador.CARPETAS if carpeta in carpetas_datos}
+    abrir = not all(st.session_state.get(clave) for clave in claves.values())  # todas abiertas: ofrece contraer
+    with st.container(horizontal_alignment="right"):
+        st.button("Expandir todas" if abrir else "Contraer todas", key="desplegar_carpetas", type="tertiary",
+                  icon=":material/unfold_more:" if abrir else ":material/unfold_less:",
+                  on_click=desplegar_carpetas, args=(list(claves.values()), abrir))
+    for carpeta, clave in claves.items():
+        titulo, propias = navegador.CARPETAS[carpeta][0], navegador.notas_de(todas, carpeta)
+        with st.expander(f"{titulo} ({len(propias)})", key=clave, on_change="rerun"):
             if not propias:
                 st.caption("Sin notas")
             for nota in propias:
