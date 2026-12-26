@@ -72,12 +72,13 @@ vence: 2026-03-01
 # Pintar la cocina
 ```
 
-Un hábito es una nota dentro de `Habitos/`. La frecuencia es `diaria` o `N/semana`, con N de 1 a 6:
+Un hábito es una nota dentro de `Habitos/`. La frecuencia es `diaria` o `N/semana`, con N de 1 a 6. `meta_dias` es opcional: el total de días que quieres marcar, aunque no sean seguidos. Al cumplir una meta puedes seguir marcando:
 
 ```markdown
 ---
 tipo: habito
 frecuencia: 3/semana
+meta_dias: 100
 area: "[[Salud]]"
 ---
 # Leer

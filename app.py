@@ -151,10 +151,10 @@ def mostrar_avisos_config(carpetas_escritura):
 
 
 def mostrar_avisos_habitos(lista):
-    # Hábitos con una frecuencia que la app no reconoce
+    # Hábitos con una frecuencia o una meta de días que la app no reconoce
     for h in lista:
         for aviso in h["avisos"]:
-            st.warning(f"{h['nombre']}: {aviso}. Usa diaria o N/semana.", icon=":material/warning:")
+            st.warning(f"{h['nombre']}: {aviso}", icon=":material/warning:")
 
 
 def mostrar_problemas(boveda, errores, conflictos):
@@ -177,37 +177,50 @@ def marcar_hoy(habito, boveda, carpetas_escritura):
 
 
 def orden_hoy(fila, hoy):
-    # 0 = pendiente, 1 = marcado hoy, 2 = semanal con la meta ya cumplida
+    # 0 = pendiente, 1 = marcado hoy, 2 = sin marcar hoy, con su meta (semanal o de días) cumplida
     if hoy in fila["habito"]["fechas"]:
         return 1
-    return 2 if fila["periodo"] == "semana" and fila["realizados"] >= fila["esperados"] else 0
+    return 2 if fila["meta_cumplida"] else 0
+
+
+def texto_meta_dias(habito):
+    # "37 de 100 días" o "104 de 100 días · meta cumplida"; vacío si no tiene meta de días
+    if not habito["meta_dias"]:
+        return ""
+    total = len(habito["fechas"])
+    cumplida = " · meta cumplida" if total >= habito["meta_dias"] else ""
+    return f"{total} de {texto_racha(habito['meta_dias'], 'días')}{cumplida}"
 
 
 def texto_avance(fila):
-    # "Diaria · racha de 5 días" o "1 de 3 esta semana"
+    # "Diaria · racha de 5 días" o "1 de 3 esta semana", más la meta de días si tiene
     if fila["periodo"] == "semana":
-        return f"{fila['realizados']} de {fila['esperados']} esta semana"
-    return f"Diaria · racha de {texto_racha(fila['racha_actual'], fila['unidad'])}"
+        avance = f"{fila['realizados']} de {fila['esperados']} esta semana"
+    else:
+        avance = f"Diaria · racha de {texto_racha(fila['racha_actual'], fila['unidad'])}"
+    meta_dias = texto_meta_dias(fila["habito"])
+    return f"{avance} · {meta_dias}" if meta_dias else avance
 
 
 def mostrar_habitos_hoy(lista, boveda, carpetas_escritura, hoy):
-    # Pendientes arriba y cumplidos debajo, con un solo botón por hábito
+    # Pendientes arriba y cumplidos debajo, con un solo botón por hábito.
+    # Solo se bloquea lo ya marcado hoy: con la meta cumplida se puede seguir marcando.
     filas = sorted(habitos.resumen(lista, hoy), key=lambda f: orden_hoy(f, hoy))
     pendientes = sum(1 for f in filas if orden_hoy(f, hoy) == 0)
     if filas:
         st.caption("Todo listo por hoy" if pendientes == 0
                    else f"{'Queda' if pendientes == 1 else 'Quedan'} {pendientes} por marcar")
     for f in filas:
-        h, cumplido = f["habito"], orden_hoy(f, hoy) > 0
+        h, marcado = f["habito"], hoy in f["habito"]["fechas"]
         with st.container(horizontal=True, vertical_alignment="center"):
             with st.container(gap=None, width="stretch"):
                 st.text(h["nombre"])
                 st.caption(texto_avance(f))
             st.button(
-                "Cumplido" if cumplido else "Marcar",
+                "Cumplido" if marcado else "Marcar",
                 key=f"hoy_{h['ruta']}",
-                icon=":material/check:" if cumplido else ":material/add:",
-                disabled=cumplido or not carpetas_escritura,
+                icon=":material/check:" if marcado else ":material/add:",
+                disabled=marcado or not carpetas_escritura,
                 on_click=marcar_hoy,
                 args=(h, boveda, carpetas_escritura),
             )
@@ -413,6 +426,7 @@ def filas_detalle(filas):
             "Periodo": "Esta semana" if f["periodo"] == "semana" else "Este mes",
             "Realizado": f"{f['realizados']} de {f['esperados']}",
             "Cumplimiento": f["porcentaje"],
+            "Meta de días": texto_meta_dias(f["habito"]),
             "Racha actual": texto_racha(f["racha_actual"], f["unidad"]),
             "Racha máxima": texto_racha(f["racha_maxima"], f["unidad"]),
         }
@@ -428,6 +442,8 @@ def mostrar_detalle(filas):
             "Realizado": st.column_config.TextColumn(
                 help="Semanales: veces de la meta de esta semana. Diarios: días cumplidos de los días desde su inicio"),
             "Cumplimiento": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%d %%"),
+            "Meta de días": st.column_config.TextColumn(
+                help="Total de días marcados, aunque no sean seguidos. Vacío si el hábito no tiene meta de días"),
             "Racha actual": st.column_config.TextColumn(
                 help="Diarios: días seguidos hasta hoy o ayer. Semanales: semanas seguidas que cumplieron la meta"),
         },
@@ -457,17 +473,24 @@ def opciones_area(areas, actual=None):
     return opciones
 
 
+def campo_meta_dias(actual=None):
+    # Campo opcional de los formularios: vacío = sin meta de días
+    return st.number_input("Meta de días (opcional)", min_value=1, step=1, value=actual, placeholder="Sin meta",
+                           help="Total de días marcados, aunque no sean seguidos. Al cumplirla puedes seguir marcando.")
+
+
 @st.dialog("Nuevo hábito")
 def dialogo_crear(boveda, carpetas_escritura, areas):
     with st.form("form_crear", border=False):
         nombre = st.text_input("Nombre", placeholder="Leer")
         frecuencia = st.selectbox("Frecuencia", habitos.FRECUENCIAS, format_func=texto_frecuencia)
+        meta_dias = campo_meta_dias()
         area = st.selectbox("Área", opciones_area(areas))
         definicion = st.text_area("Qué cuenta como cumplido", placeholder="Una condición concreta y fácil de verificar")
         enviar = st.form_submit_button("Crear hábito", type="primary", icon=":material/add:")
     if enviar:
         try:
-            ruta = escritor.crear_habito(boveda, carpetas_escritura, nombre, frecuencia,
+            ruta = escritor.crear_habito(boveda, carpetas_escritura, nombre, frecuencia, meta_dias,
                                          None if area == SIN_AREA else area, definicion)
         except (ValueError, OSError) as error:
             st.error(f"No pude crear el hábito: {error}", icon=":material/error:")
@@ -485,13 +508,14 @@ def dialogo_editar(habito, boveda, carpetas_escritura, areas):
     with st.form("form_editar", border=False):
         frecuencia = st.selectbox("Frecuencia", frecuencias, index=frecuencias.index(actual),
                                   format_func=texto_frecuencia)
+        meta_dias = campo_meta_dias(habito["meta_dias"])
         area = st.selectbox("Área", opciones, index=opciones.index(habito["area"] or SIN_AREA))
         definicion = st.text_area("Qué cuenta como cumplido", habito["definicion"])
         notas = st.text_area("Notas", habito["notas"])
         guardar = st.form_submit_button("Guardar cambios", type="primary", icon=":material/save:")
     if guardar:
         try:
-            escritor.editar_habito(habito["ruta"], boveda, carpetas_escritura, frecuencia,
+            escritor.editar_habito(habito["ruta"], boveda, carpetas_escritura, frecuencia, meta_dias,
                                    None if area == SIN_AREA else area, definicion, notas)
         except (ValueError, OSError) as error:
             st.error(f"No pude guardar: {error}", icon=":material/error:")

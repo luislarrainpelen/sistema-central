@@ -4,8 +4,8 @@ Reglas (decididas el 21/12/2026):
 - Solo escribe en notas dentro de las carpetas de [carpetas] escritura de config.toml.
 - Marcar: agrega "- [x] DD/MM/AAAA" bajo "## Registro" (o marca una casilla
   vacía de esa fecha). Solo hoy o ayer. Nunca desmarca.
-- Hábitos: crea la nota con la plantilla de Nota.md, cambia frecuencia, área y
-  las secciones de texto, o borra la nota (con confirmación en la app).
+- Hábitos: crea la nota con la plantilla de Nota.md, cambia frecuencia, meta de
+  días, área y las secciones de texto, o borra la nota (con confirmación en la app).
   No renombra notas ni toca el registro al editar.
 - Listas: marca, desmarca, agrega, edita y borra casillas, y pone la fecha de hoy
   en actualizado. No crea ni borra listas. Antes de cambiar una casilla la busca
@@ -139,9 +139,19 @@ def valor_area(area):
     return f'"[[{area}]]"'
 
 
-def plantilla_habito(nombre, frecuencia, area, definicion):
+def revisar_metas(frecuencia, meta_dias):
+    # Lanza ValueError si la frecuencia o la meta de días (opcional) no son válidas
+    if frecuencia not in habitos.FRECUENCIAS:
+        raise ValueError(f"frecuencia no válida: {frecuencia}")
+    if meta_dias is not None and not habitos.es_meta_dias(meta_dias):
+        raise ValueError(f"meta de días no válida: {meta_dias}")
+
+
+def plantilla_habito(nombre, frecuencia, meta_dias, area, definicion):
     # Bloque de hábito de Nota.md, sin registro en el YAML y con ## Registro al final
     lineas = ["---", "tipo: habito", f"frecuencia: {frecuencia}"]
+    if meta_dias:
+        lineas.append(f"meta_dias: {meta_dias}")
     if area:
         lineas.append(f"area: {valor_area(area)}")
     lineas += ["---", f"# {' '.join(nombre.split())}", "", SECCION_DEFINICION, definicion.strip(), "",
@@ -149,19 +159,18 @@ def plantilla_habito(nombre, frecuencia, area, definicion):
     return "\n".join(lineas)
 
 
-def crear_habito(boveda, carpetas_escritura, nombre, frecuencia, area, definicion):
+def crear_habito(boveda, carpetas_escritura, nombre, frecuencia, meta_dias, area, definicion):
     # Crea Habitos/<nombre>.md. Devuelve la ruta. Lanza ValueError si algo no es válido.
     archivo = nombre_archivo(nombre)
     if not archivo:
         raise ValueError("escribe un nombre para el hábito")
-    if frecuencia not in habitos.FRECUENCIAS:
-        raise ValueError(f"frecuencia no válida: {frecuencia}")
+    revisar_metas(frecuencia, meta_dias)
     ruta = boveda / CARPETA_HABITOS / f"{archivo}.md"
     revisar_permiso(ruta, boveda, carpetas_escritura)
     if ruta.exists():
         raise ValueError(f"ya existe una nota {ruta.name}")
     ruta.parent.mkdir(exist_ok=True)  # solo si Habitos/ aún no existe en la bóveda
-    guardar(ruta, plantilla_habito(nombre, frecuencia, area, definicion), nuevo=True)
+    guardar(ruta, plantilla_habito(nombre, frecuencia, meta_dias, area, definicion), nuevo=True)
     return ruta
 
 
@@ -205,16 +214,16 @@ def poner_seccion(lineas, titulo, texto):
     return lineas + ["", titulo] + contenido + [""]
 
 
-def editar_habito(ruta, boveda, carpetas_escritura, frecuencia, area, definicion, notas):
-    # Cambia frecuencia, área y las secciones de texto. No toca el registro ni el nombre.
-    if frecuencia not in habitos.FRECUENCIAS:
-        raise ValueError(f"frecuencia no válida: {frecuencia}")
+def editar_habito(ruta, boveda, carpetas_escritura, frecuencia, meta_dias, area, definicion, notas):
+    # Cambia frecuencia, meta de días, área y las secciones de texto. No toca el registro ni el nombre.
+    revisar_metas(frecuencia, meta_dias)
     revisar_permiso(ruta, boveda, carpetas_escritura)
     texto = leer(ruta)
     salto = fin_de_linea(texto)
     lineas = texto.split(salto)
     lineas = poner_propiedad(lineas, "registro", None)  # propiedad antigua: el registro va en el cuerpo
     lineas = poner_propiedad(lineas, "frecuencia", frecuencia)
+    lineas = poner_propiedad(lineas, "meta_dias", meta_dias)  # None quita la línea
     lineas = poner_propiedad(lineas, "area", valor_area(area) if area else None)
     lineas = poner_seccion(lineas, SECCION_DEFINICION, definicion)
     lineas = poner_seccion(lineas, SECCION_NOTAS, notas)

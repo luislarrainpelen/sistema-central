@@ -4,6 +4,8 @@ Un hábito se marca con una línea "- [x] DD/MM/AAAA" bajo el título
 "## Registro", al final de su nota. Una casilla vacía "- [ ]" no cuenta.
 Seguimiento: semanal (lunes a domingo) para los hábitos N/semana y mensual
 para los diarios. El inicio de un hábito es la primera fecha de su registro.
+Meta de días (meta_dias, opcional): total de días marcados, aunque no sean seguidos.
+Cumplir una meta no impide seguir marcando.
 """
 import calendar
 import re
@@ -72,6 +74,11 @@ def meta_semanal(frecuencia):
     return None
 
 
+def es_meta_dias(valor):
+    # True si es un número entero mayor que 0 (en Python, True también es int: se descarta)
+    return isinstance(valor, int) and not isinstance(valor, bool) and valor > 0
+
+
 def leer_habitos(notas):
     # Filtra las notas con tipo: habito y arma un resumen de cada una
     habitos = []
@@ -80,13 +87,18 @@ def leer_habitos(notas):
         if p.get("tipo") != "habito":
             continue
         meta = meta_semanal(p.get("frecuencia"))
-        avisos = [] if meta else [f"frecuencia no reconocida: {p.get('frecuencia')!r}"]
+        avisos = [] if meta else [f"frecuencia no reconocida: {p.get('frecuencia')!r}. Usa diaria o N/semana."]
+        meta_dias = p.get("meta_dias")
+        if meta_dias is not None and not es_meta_dias(meta_dias):
+            avisos.append(f"meta_dias no reconocida: {meta_dias!r}. Usa un número entero mayor que 0.")
+            meta_dias = None
         habitos.append({
             "nombre": titulo(nota["cuerpo"]) or nota["nombre"],
             "ruta": nota["ruta"],
             "frecuencia": p.get("frecuencia"),
             "area": lector.limpiar_enlace(p.get("area")),
             "meta": meta,
+            "meta_dias": meta_dias,
             "fechas": fechas_marcadas(nota["cuerpo"]),
             "definicion": texto_seccion(nota["cuerpo"], "## Qué cuenta como cumplido"),
             "notas": texto_seccion(nota["cuerpo"], "## Notas"),
@@ -185,8 +197,12 @@ def resumen(habitos, hoy=None):
             realizados, esperados = avance_semana(h["fechas"], h["meta"], hoy)
             actual, maxima = rachas_semanales(h["fechas"], h["meta"], hoy)
             periodo, unidad = "semana", "semanas"
+        # Meta cumplida: la de la semana o la de días. Se puede seguir marcando.
+        semana_cumplida = periodo == "semana" and realizados >= esperados
+        dias_cumplidos = bool(h["meta_dias"]) and len(h["fechas"]) >= h["meta_dias"]
         filas.append({
             "habito": h, "periodo": periodo, "unidad": unidad,
+            "meta_cumplida": semana_cumplida or dias_cumplidos,
             "realizados": realizados, "esperados": esperados,
             "porcentaje": porcentaje(realizados, esperados),
             "racha_actual": actual, "racha_maxima": maxima,
