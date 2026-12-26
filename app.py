@@ -263,6 +263,9 @@ def pagina_hoy():
     carpetas_escritura = config["carpetas"].get("escritura", [])
     lista = leer_lista_habitos(config, notas)
 
+    st.subheader("Proyectos que vencen")
+    mostrar_vencen(lector.proyectos_activos(notas), hoy)
+
     st.subheader("Hábitos")
     mostrar_avisos_config(carpetas_escritura)
     if not lista:
@@ -271,8 +274,6 @@ def pagina_hoy():
     mostrar_habitos_hoy(lista, boveda, carpetas_escritura, hoy)
     mostrar_avisos_habitos(lista)
 
-    st.subheader("Proyectos que vencen")
-    mostrar_vencen(lector.proyectos_activos(notas), hoy)
     mostrar_problemas(boveda, errores, conflictos)
 
 
@@ -380,7 +381,15 @@ def grafico_semana(lista, hoy):
     ).properties(height=260)
 
 
-def grafico_mes(lista, anio, mes):
+def circulo_hoy(dias, x, y):
+    # Círculo alrededor del número de hoy. currentColor = color del texto de la app:
+    # claro en modo oscuro y oscuro en modo claro, también al cambiar de tema
+    return alt.Chart(dias).mark_point(
+        shape="circle", size=380, filled=False, stroke="currentColor", strokeWidth=1.5, opacity=1, yOffset=-12,
+    ).encode(x=x, y=y)
+
+
+def grafico_mes(lista, anio, mes, hoy):
     # Calendario del mes (lunes a domingo) con un punto de color por hábito cumplido
     dias, marcas = habitos.datos_mes(lista, anio, mes)
     dias = pd.DataFrame(dias)
@@ -389,11 +398,13 @@ def grafico_mes(lista, anio, mes):
               scale=alt.Scale(paddingInner=0.08), axis=alt.Axis(orient="top", labelAngle=0, ticks=False, domain=False))
     y = alt.Y("Semana:O", axis=None, scale=alt.Scale(paddingInner=0.08))
     celdas = alt.Chart(dias).mark_rect(opacity=0.08, cornerRadius=6).encode(x=x, y=y)
-    numeros = alt.Chart(dias).mark_text(dy=-12, fontSize=11, opacity=0.7).encode(x=x, y=y, text="Número:Q")
+    numeros = alt.Chart(dias).mark_text(dy=-12, fontSize=11, opacity=0.7, color="currentColor").encode(x=x, y=y, text="Número:Q")
     # Una capa por hábito, cada una corrida unos píxeles para que los puntos no se tapen
     nombres = [h["nombre"] for h in lista]
     color = alt.Color("Hábito:N", scale=alt.Scale(domain=nombres), legend=alt.Legend(orient="bottom", title=None))
     capas = [celdas, numeros]
+    if (hoy.year, hoy.month) == (anio, mes):
+        capas.append(circulo_hoy(dias[dias["Número"] == hoy.day], x, y))
     for i, nombre in enumerate(nombres):
         desplazamiento = (i - (len(nombres) - 1) / 2) * 13
         capas.append(alt.Chart(marcas[marcas["Hábito"] == nombre]).mark_circle(
@@ -412,7 +423,7 @@ def mostrar_graficos(lista, hoy):
         return
     anio, mes = st.selectbox("Mes", ultimos_meses(hoy), format_func=texto_mes)
     st.caption("Días en que se cumplió cada hábito")
-    st.altair_chart(grafico_mes(lista, anio, mes), alt=f"Calendario de hábitos de {texto_mes((anio, mes))}")
+    st.altair_chart(grafico_mes(lista, anio, mes, hoy), alt=f"Calendario de hábitos de {texto_mes((anio, mes))}")
 
 
 # ---------- Página Hábitos: detalle ----------
