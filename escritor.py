@@ -1,4 +1,4 @@
-"""Única parte de la app que escribe en la bóveda (Fases 2 y 3).
+"""Única parte de la app que escribe en la bóveda (Fases 2, 3 y 4).
 
 Reglas (decididas el 21/12/2026):
 - Solo escribe en notas dentro de las carpetas de [carpetas] escritura de config.toml.
@@ -8,11 +8,14 @@ Reglas (decididas el 21/12/2026):
   días, área y las secciones de texto, o borra la nota (con confirmación en la app).
   No renombra notas ni toca el registro al editar.
 - Listas: marca, desmarca, agrega, edita y borra casillas, y pone la fecha de hoy
-  en actualizado. No crea ni borra listas. Antes de cambiar una casilla la busca
+  en actualizado. No borra listas. Antes de cambiar una casilla la busca
   de nuevo en la nota, por si la lista cambió mientras la página estaba abierta.
 - Notas (solo en el PC): reemplaza la nota completa por el texto editado y pone la
   fecha de hoy en actualizado. Antes revisa el encabezado y que la nota no haya
-  cambiado desde que se abrió. No crea, renombra ni borra notas.
+  cambiado desde que se abrió. Un hábito no lleva actualizado: se revisan su
+  frecuencia y su meta de días. No renombra ni borra notas.
+- Crear nota (solo en el PC): crea proyectos, áreas, listas y recursos con la
+  plantilla de Nota.md. Nunca reemplaza una nota que ya existe.
 - Respeta el fin de línea de cada nota (Windows "\r\n" o Android "\n").
 """
 import re
@@ -24,6 +27,7 @@ import yaml
 import habitos
 import lector
 import listas
+import plantillas
 
 CARPETA_HABITOS = "Habitos"
 SECCION_DEFINICION = "## Qué cuenta como cumplido"
@@ -359,6 +363,18 @@ def revisar_encabezado(texto):
     vence = propiedades.get("vence")
     if vence not in (None, "") and not isinstance(vence, date):
         raise ValueError(f"vence no es una fecha válida ({vence}); usa AAAA-MM-DD")
+    return propiedades
+
+
+def revisar_habito(propiedades):
+    # Lanza ValueError si la página Hábitos no podría leer el hábito
+    if propiedades["tipo"] != "habito":
+        raise ValueError("el tipo de esta nota debe ser habito")
+    if not habitos.meta_semanal(propiedades.get("frecuencia")):
+        raise ValueError(f"frecuencia no válida ({propiedades.get('frecuencia')}); usa diaria o N/semana")
+    meta_dias = propiedades.get("meta_dias")
+    if meta_dias is not None and not habitos.es_meta_dias(meta_dias):
+        raise ValueError(f"meta_dias no válida ({meta_dias}); usa un número entero mayor que 0")
 
 
 def en_una_forma(texto):
@@ -373,8 +389,12 @@ def editar_nota(ruta, boveda, carpetas_escritura, original, nuevo, hoy):
     nuevo = en_una_forma(nuevo)
     if nuevo == en_una_forma(original):
         return False
-    lineas = poner_propiedad(nuevo.split("\n"), "actualizado", hoy.isoformat())
-    revisar_encabezado("\n".join(lineas))
+    lineas = nuevo.split("\n")
+    if ruta.is_relative_to(boveda / CARPETA_HABITOS):
+        revisar_habito(revisar_encabezado(nuevo))  # un hábito no lleva actualizado
+    else:
+        lineas = poner_propiedad(lineas, "actualizado", hoy.isoformat())
+        revisar_encabezado("\n".join(lineas))
     if not ruta.exists():
         raise ValueError("la nota ya no está en su carpeta: se movió, se renombró o se borró")
     if leer(ruta) != original:
@@ -382,3 +402,42 @@ def editar_nota(ruta, boveda, carpetas_escritura, original, nuevo, hoy):
                          "Copia tu texto, pulsa Cancelar y edítala de nuevo")
     guardar(ruta, fin_de_linea(original).join(lineas))
     return True
+
+
+# ---------- Crear nota ----------
+
+def ruta_nueva(boveda, carpetas_escritura, tipo, titulo):
+    # Dónde se guardará la nota. Lanza ValueError si falta el título, el permiso o ya existe.
+    archivo = nombre_archivo(titulo)
+    if not archivo:
+        raise ValueError("escribe un título con letras o números")
+    carpeta = plantillas.CARPETAS[tipo]
+    ruta = boveda / carpeta / f"{archivo}.md"
+    if not ruta_permitida(ruta, boveda, carpetas_escritura):
+        raise ValueError(f'agrega "{carpeta}" a escritura en config.toml')
+    if ruta.exists():
+        raise ValueError(f"ya existe {carpeta}/{ruta.name}; usa otro título")
+    return ruta
+
+
+def revisar_nueva(propiedades, tipo):
+    # Lanza ValueError si cambió el tipo, o si a un proyecto le falta el área o el próximo paso
+    if propiedades["tipo"] != tipo:
+        raise ValueError(f"el tipo de esta nota debe ser {tipo}")
+    if tipo != "proyecto":
+        return
+    area = lector.limpiar_enlace(propiedades.get("area"))
+    if not isinstance(area, str) or not area.strip():
+        raise ValueError('falta el área; escríbela con comillas y corchetes, como "[[Salud]]"')
+    if not str(propiedades.get("proximo_paso") or "").strip():
+        raise ValueError("falta el próximo paso (proximo_paso)")
+
+
+def crear_nota(boveda, carpetas_escritura, tipo, titulo, texto, hoy):
+    # Crea la nota con el texto escrito y la fecha de hoy. Devuelve la ruta.
+    ruta = ruta_nueva(boveda, carpetas_escritura, tipo, titulo)
+    texto = "\n".join(poner_propiedad(en_una_forma(texto).split("\n"), "actualizado", hoy.isoformat()))
+    revisar_nueva(revisar_encabezado(texto), tipo)
+    ruta.parent.mkdir(exist_ok=True)  # solo si la carpeta aún no existe en la bóveda
+    guardar(ruta, texto, nuevo=True)
+    return ruta

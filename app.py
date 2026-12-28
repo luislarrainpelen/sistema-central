@@ -3,6 +3,7 @@
 Layout: multipágina con st.navigation (barra lateral), cada página en centered.
 Las páginas son funciones de este archivo. Lee la bóveda en cada recarga (sin caché)
 y solo escribe por medio de escritor.py (hábitos, listas y notas).
+El botón «Crear nota» está bajo las páginas y solo aparece en el PC.
 Abrir (desde la carpeta codigo):
     ..\\.venv\\Scripts\\python.exe -m streamlit run app.py
 
@@ -30,6 +31,7 @@ import habitos
 import lector
 import listas
 import navegador
+import plantillas
 import ui
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
@@ -410,7 +412,7 @@ def pagina_proyectos():
     _, boveda, notas, errores, conflictos = cargar_o_detener()
     proyectos = lector.proyectos_activos(notas)
     if not proyectos:
-        st.info("No hay proyectos activos. Crea uno en Proyectos/ con estado: activo.",
+        st.info("No hay proyectos activos." + ("" if ES_WEB else " Crea uno con Crear nota."),
                 icon=":material/info:")
     else:
         cantidad = len(proyectos)
@@ -462,6 +464,8 @@ def mostrar_aviso():
     tipo, texto = aviso
     if tipo == "ok":
         st.toast(texto, icon=":material/check_circle:")
+    elif tipo == "creada":
+        st.success(texto, icon=":material/check:")
     else:
         st.error(texto, icon=":material/error:")
 
@@ -880,7 +884,7 @@ def pagina_listas():
     todas = {lista["nombre"]: lista for lista in listas.leer_listas(notas)}
     hay_google, tareas = tareas_para_listas(config)
     if not todas:
-        st.info("No hay listas. Crea una en Obsidian, en Listas/, con tipo: lista.", icon=":material/info:")
+        st.info("No hay listas." + ("" if ES_WEB else " Crea una con Crear nota."), icon=":material/info:")
     opciones = list(todas) + ([GOOGLE_TASKS] if hay_google else [])
     nombre = None
     if opciones:
@@ -903,9 +907,7 @@ def pagina_listas():
 # ---------- Página Notas ----------
 
 def abrir_nota(nota):
-    # Callback: abre la nota aquí mismo; los hábitos y las listas tienen su propia página
-    if nota["carpeta"] == "Habitos":
-        st.switch_page(PAGINA_HABITOS)
+    # Callback: abre la nota aquí mismo; las listas tienen su propia página
     if nota["carpeta"] == "Listas":
         if nota["propiedades"].get("tipo") == "lista":
             st.session_state.lista_elegida = nota["nombre"]
@@ -930,7 +932,7 @@ def empezar_edicion(nota):
     except (OSError, UnicodeDecodeError) as error:
         avisar("error", f"No pude abrir la nota para editarla: {error}")
         return
-    st.session_state.nota_edicion = {"ruta": nota["ruta"], "nombre": nota["nombre"], "carpeta": nota["carpeta"],
+    st.session_state.nota_edicion = {"nueva": False, "ruta": nota["ruta"], "nombre": nota["nombre"], "carpeta": nota["carpeta"],
                                      "original": original, "texto": escritor.en_una_forma(original)}
 
 
@@ -953,6 +955,22 @@ def guardar_nota(edicion, boveda, carpetas_escritura):
         return
     cancelar_edicion()
     avisar("ok", ui.texto_literal(f"{edicion['nombre']}: {'cambios guardados' if escribio else 'sin cambios'}"))
+
+
+def guardar_nueva(edicion, boveda, carpetas_escritura):
+    # Callback de Guardar nota: recién aquí se crea el archivo. Si falla, el texto sigue en pantalla.
+    try:
+        ruta = escritor.crear_nota(boveda, carpetas_escritura, edicion["tipo"], edicion["nombre"],
+                                   st.session_state.texto_nota, fecha_hoy())
+    except (ValueError, OSError) as error:
+        avisar("error", ui.texto_literal(f"No pude guardar: {error}."))
+        return
+    cancelar_edicion()
+    avisar("creada", f"Nota creada en {plantillas.TITULOS_CARPETA[edicion['tipo']]}")
+    if edicion["tipo"] == "lista":
+        st.session_state.lista_elegida = ruta.stem
+        st.switch_page(PAGINA_LISTAS)
+    st.session_state.nota_abierta = ruta.relative_to(boveda).as_posix()
 
 
 def boton_nota(nota, detalle, clave):
@@ -1076,15 +1094,21 @@ def mostrar_nota(nota, todas, permiso):
     mostrar_enlaces(nota, todas, indice)
 
 
-def mostrar_edicion(edicion, boveda, carpetas_escritura):
-    # Un solo cuadro con la nota completa. El texto se conserva aunque cambies de página.
+def mostrar_edicion(edicion, boveda, carpetas_escritura, areas):
+    # Un solo cuadro con la nota completa, nueva o existente. El texto se conserva aunque cambies de página.
+    nueva = edicion["nueva"]
     st.title(ui.texto_literal(edicion["nombre"]))
-    st.caption(f"{navegador.CARPETAS[edicion['carpeta']][0]} · Se edita la nota completa, con su encabezado")
-    st.text_area("Nota completa", edicion["texto"], key="texto_nota", height=560, label_visibility="collapsed",
-                 on_change=recordar_texto)
+    if nueva:
+        st.caption(ui.texto_literal(f"Nota nueva · se guardará en {edicion['ruta'].relative_to(boveda).as_posix()}"))
+    else:
+        st.caption(f"{navegador.CARPETAS[edicion['carpeta']][0]} · Se edita la nota completa, con su encabezado")
+    st.text_area("Nota completa", edicion["texto"], key="texto_nota", height=440 if nueva else 560,
+                 label_visibility="collapsed", on_change=recordar_texto)
+    if nueva and edicion["tipo"] in plantillas.CON_AREA:
+        st.caption(ui.texto_literal(f"Áreas disponibles: {' · '.join(areas) or 'ninguna todavía'}"))
     with st.container(horizontal=True):
-        st.button("Guardar cambios", type="primary", icon=":material/save:", on_click=guardar_nota,
-                  args=(edicion, boveda, carpetas_escritura))
+        st.button("Guardar nota" if nueva else "Guardar cambios", type="primary", icon=":material/save:",
+                  on_click=guardar_nueva if nueva else guardar_nota, args=(edicion, boveda, carpetas_escritura))
         st.button("Cancelar", on_click=cancelar_edicion)
     mostrar_aviso()  # debajo de los botones: si va arriba, se corren cuando desaparece
 
@@ -1102,7 +1126,7 @@ def pagina_notas():
         st.button("Notas", key="volver_notas", icon=":material/arrow_back:", type="tertiary", on_click=cerrar_nota)
     if edicion:
         # No depende de la nota leída: pudo cambiar o moverse en Obsidian
-        mostrar_edicion(edicion, boveda, carpetas_escritura)
+        mostrar_edicion(edicion, boveda, carpetas_escritura, habitos.areas_disponibles(leidas))
         return
     if abierta:
         nota = next((n for n in todas if n["id"] == abierta), None)
@@ -1126,6 +1150,45 @@ def pagina_notas():
     mostrar_problemas(boveda, errores, conflictos)
 
 
+# ---------- Crear nota (solo en el PC) ----------
+
+def empezar_nueva(tipo, titulo):
+    # Deja la plantilla lista para la página Notas. No crea el archivo.
+    config = lector.cargar_config()
+    boveda = Path(config["rutas"]["boveda"])
+    titulo = " ".join(titulo.split())
+    ruta = escritor.ruta_nueva(boveda, config["carpetas"].get("escritura", []), tipo, titulo)
+    texto = plantillas.rellenar(tipo, titulo, fecha_hoy())
+    st.session_state.nota_edicion = {"nueva": True, "tipo": tipo, "ruta": ruta, "nombre": titulo,
+                                     "original": texto, "texto": texto}
+    st.session_state.pop("nota_abierta", None)
+
+
+@st.dialog("Crear nota")
+def dialogo_nueva():
+    if st.session_state.get("nota_edicion"):
+        st.warning("Hay una nota abierta para editar. Guárdala o pulsa Cancelar antes de crear otra.",
+                   icon=":material/warning:")
+        st.page_link(PAGINA_NOTAS, label="Ir a la nota", icon=":material/arrow_forward:")
+        return
+    with st.form("form_nueva", border=False):
+        titulo = st.text_input("Título", placeholder="Curso de fotografía")
+        tipo = st.pills("Tipo de nota", list(plantillas.NOMBRES), default="proyecto", required=True,
+                        format_func=plantillas.NOMBRES.get)
+        continuar = st.form_submit_button("Continuar", type="primary", icon=":material/arrow_forward:")
+    if continuar:
+        try:
+            empezar_nueva(tipo, titulo)
+        except (SystemExit, KeyError, ValueError, OSError) as error:
+            st.error(ui.texto_literal(f"No pude continuar: {error}."), icon=":material/error:")
+        else:
+            st.switch_page(PAGINA_NOTAS)
+    st.caption("¿Es un evento o una tarea? Se crea en Google.")
+    with st.container(horizontal=True):
+        for nombre, sitio in (("Evento", "Calendar"), ("Tarea", "Tasks")):
+            st.link_button(nombre, ENLACES_AGENDA[sitio], icon=":material/open_in_new:", type="tertiary")
+
+
 # ---------- Navegación ----------
 
 if ES_WEB:
@@ -1135,20 +1198,22 @@ if ES_WEB:
 # Páginas con nombre propio: otras páginas llevan a ellas
 PAGINA_PROYECTOS = st.Page(pagina_proyectos, title="Proyectos", icon=":material/folder:", url_path="proyectos",
                            help="Proyectos activos con su área, próximo paso y fechas.")
-PAGINA_HABITOS = st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
-                         help="Resumen semanal y mensual, calendario y registro de hábitos."
-                              + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos."))
 PAGINA_LISTAS = st.Page(pagina_listas, title="Listas", icon=":material/checklist:", url_path="listas",
                         help="Listas de la bóveda, con sus pendientes y completados, y tareas de Google Tasks.")
+PAGINA_NOTAS = st.Page(pagina_notas, title="Notas", icon=":material/description:", url_path="notas",
+                       help="Proyectos, áreas, hábitos y recursos: buscar, leer y seguir sus enlaces."
+                            + ("" if ES_WEB else " Permite editarlos."))
 
 pagina = st.navigation([
     st.Page(pagina_hoy, title="Hoy", icon=":material/today:", default=True,
             help="Agenda y hábitos del día, y proyectos que vencen en los próximos 7 días."),
     PAGINA_PROYECTOS,
-    PAGINA_HABITOS,
+    st.Page(pagina_habitos, title="Hábitos", icon=":material/task_alt:", url_path="habitos",
+            help="Resumen semanal y mensual, calendario y registro de hábitos."
+                 + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos.")),
     PAGINA_LISTAS,
-    st.Page(pagina_notas, title="Notas", icon=":material/description:", url_path="notas",
-            help="Proyectos, áreas y recursos: buscar, leer y seguir sus enlaces."
-                 + ("" if ES_WEB else " Permite editarlos.")),
+    PAGINA_NOTAS,
 ])
+if not ES_WEB and st.sidebar.button("Crear nota", icon=":material/add:", width="stretch"):
+    dialogo_nueva()
 pagina.run()

@@ -26,8 +26,8 @@ estructura = [
 datos = ["Proyectos", "Areas", "Habitos", "Listas", "Recursos", "ia"]
 
 # Carpetas donde la app puede escribir: hábitos (crear, editar, marcar y borrar),
-# listas (marcar, desmarcar, agregar, editar y borrar casillas)
-# y notas de Proyectos, Areas y Recursos (solo editar).
+# listas (crear, y marcar, desmarcar, agregar, editar y borrar casillas)
+# y notas de Proyectos, Areas y Recursos (crear y editar).
 # La app nunca escribe fuera de ellas.
 escritura = ["Habitos", "Listas", "Proyectos", "Areas", "Recursos"]
 

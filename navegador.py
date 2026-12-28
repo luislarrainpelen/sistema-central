@@ -1,7 +1,7 @@
 """Navegador de notas: lectura de la página Notas (Fase 3). Solo lee: no escribe archivos.
 
-Muestra las notas de Proyectos, Areas y Recursos, busca texto en ellas y
-resuelve sus enlaces [[...]]. Los enlaces a hábitos y listas también cuentan;
+Muestra las notas de Proyectos, Areas, Habitos y Recursos, busca texto en ellas y
+resuelve sus enlaces [[...]]. Los enlaces a listas también cuentan;
 los que apuntan a otras carpetas o a notas que no existen quedan como no disponibles.
 """
 import re
@@ -11,10 +11,11 @@ import unicodedata
 CARPETAS = {
     "Proyectos": ("Proyectos", "Proyecto"),
     "Areas": ("Áreas", "Área"),
+    "Habitos": ("Hábitos", "Hábito"),
     "Recursos": ("Recursos", "Recurso"),
 }
 # Carpetas a las que puede llevar un enlace
-TIPOS = {**{carpeta: tipo for carpeta, (_, tipo) in CARPETAS.items()}, "Habitos": "Hábito", "Listas": "Lista"}
+TIPOS = {**{carpeta: tipo for carpeta, (_, tipo) in CARPETAS.items()}, "Listas": "Lista"}
 
 # Un bloque de código o un trozo de `código`: ahí dentro no hay enlaces ni títulos
 CODIGO = r"^[ \t]*(?P<valla>```|~~~).*?(?:^[ \t]*(?P=valla)|\Z)|`[^`\n]+`"
