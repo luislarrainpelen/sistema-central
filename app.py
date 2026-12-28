@@ -825,7 +825,7 @@ def mostrar_elementos(elementos, lista, contexto, permiso):
 
 def mostrar_lista(lista, contexto, permiso):
     cantidad = len(lista["pendientes"])
-    st.subheader(lista["nombre"])
+    st.subheader(ui.texto_literal(lista["titulo"]))
     st.caption(f"{cantidad} {'pendiente' if cantidad == 1 else 'pendientes'}"
                + (f" · Actualizada {lector.fecha_texto(lista['actualizado'])}" if lista["actualizado"] else ""))
     clave = f"nuevo_{lista['nombre']}"
@@ -871,8 +871,10 @@ def mostrar_google_tasks(tareas):
 
 def etiqueta_lista(nombre, todas, tareas):
     # "Mudanza · 3"; Google Tasks va sin número si no se pudo leer
-    pendientes = tareas if nombre == GOOGLE_TASKS else todas[nombre]["pendientes"]
-    return nombre if pendientes is None else f"{nombre} · {len(pendientes)}"
+    if nombre == GOOGLE_TASKS:
+        return nombre if tareas is None else f"{nombre} · {len(tareas)}"
+    lista = todas[nombre]
+    return f"{ui.texto_literal(lista['titulo'])} · {len(lista['pendientes'])}"
 
 
 def pagina_listas():

@@ -6,6 +6,8 @@ elemento, en un solo nivel (una sangría mayor también cuenta como subcasilla).
 """
 import re
 
+import navegador
+
 LISTA_INICIAL = "Entrada y revision"
 # Partes de una casilla: sangría, "- [", marca, "] ", texto y espacios finales
 PATRON_CASILLA = re.compile(r"^(\s*)([-*+]\s+\[)(.)(\]\s+)(\S.*?)(\s*)$")
@@ -52,13 +54,14 @@ def leer_listas(notas):
             continue
         elementos = leer_elementos(nota["cuerpo"].split("\n"))
         listas.append({
-            "nombre": nota["nombre"],
+            "nombre": nota["nombre"],  # nombre del archivo: identifica la lista
+            "titulo": navegador.titulo_y_contenido(nota)[0],  # el que se muestra, con tildes y ñ
             "ruta": nota["ruta"],
             "actualizado": p.get("actualizado"),
             "pendientes": [e for e in elementos if not completado(e)],
             "completados": [e for e in elementos if completado(e)],
         })
-    return sorted(listas, key=lambda lista: lista["nombre"].lower())
+    return sorted(listas, key=lambda lista: navegador.sin_tildes(lista["titulo"]))
 
 
 def texto_visible(texto):
