@@ -19,11 +19,13 @@ from zoneinfo import ZoneInfo
 
 import altair as alt
 import pandas as pd
+import requests
 import streamlit as st
 from google.auth.exceptions import GoogleAuthError
 
 import drive
 import escritor
+import google_lectura
 import habitos
 import lector
 import listas
@@ -103,8 +105,23 @@ def fecha_hoy():
     return datetime.now(ZoneInfo("America/Santiago")).date() if ES_WEB else date.today()
 
 
+def probar_google():
+    # TEMPORAL: comprueba en la web la autorización de Calendar y Tasks, sin mostrar lo leído.
+    # Se quita al programar la Agenda.
+    pruebas = {"Google Calendar": google_lectura.probar_calendar, "Google Tasks": google_lectura.probar_tasks}
+    for nombre, prueba in pruebas.items():
+        try:
+            prueba(google_lectura.conectar(st.secrets["google"]))
+            st.success(f"{nombre}: lectura correcta", icon=":material/check_circle:")
+        except (requests.RequestException, GoogleAuthError, KeyError) as error:
+            print(f"Error al leer {nombre}: {type(error).__name__}")  # solo en el registro de Streamlit Cloud
+            st.error(f"No pude leer {nombre}.", icon=":material/error:")
+
+
 def mostrar_botones_web():
     with st.sidebar:
+        if st.button("Probar Google", icon=":material/event:"):
+            probar_google()
         st.button("Actualizar notas", icon=":material/refresh:", on_click=leer_drive.clear)
         st.button("Salir", icon=":material/logout:", on_click=st.logout)
 
