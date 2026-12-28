@@ -12,6 +12,7 @@ solo permite marcar hábitos hoy o ayer, y marcar, desmarcar y agregar en Listas
 Las notas solo se ven.
 """
 import re
+import tomllib
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,7 +20,6 @@ from zoneinfo import ZoneInfo
 
 import altair as alt
 import pandas as pd
-import requests
 import streamlit as st
 from google.auth.exceptions import GoogleAuthError
 
@@ -36,6 +36,10 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 SIN_AREA = "Sin área"
+MAX_AGENDA = 5  # elementos a la vista; el resto queda en «Ver más»
+# Solo abren cada sitio: la app no les envía datos ni usa IA
+ENLACES_AGENDA = {"Calendar": "https://calendar.google.com", "Tasks": "https://tasks.google.com",
+                  "Gemini": "https://gemini.google.com", "Claude": "https://claude.ai"}
 
 
 # ---------- Versión web ----------
@@ -49,6 +53,8 @@ def es_web():
 
 
 ES_WEB = es_web()
+# El servidor web puede estar en otra zona horaria: ahí se usa la hora de Chile. None = la hora de este PC
+ZONA = ZoneInfo("America/Santiago") if ES_WEB else None
 
 
 def exigir_login():
@@ -100,29 +106,25 @@ def modificar_en_drive(id_nota, cambiar):
         leer_drive.clear()
 
 
+def olvidar_lecturas():
+    # Botón Actualizar: vuelve a leer las notas de Drive, Calendar y Tasks
+    leer_drive.clear()
+    leer_eventos.clear()
+    leer_tareas.clear()
+
+
 def fecha_hoy():
-    # El servidor web puede estar en otra zona horaria: ahí se usa la hora de Chile
-    return datetime.now(ZoneInfo("America/Santiago")).date() if ES_WEB else date.today()
+    return ahora().date()
 
 
-def probar_google():
-    # TEMPORAL: comprueba en la web la autorización de Calendar y Tasks, sin mostrar lo leído.
-    # Se quita al programar la Agenda.
-    pruebas = {"Google Calendar": google_lectura.probar_calendar, "Google Tasks": google_lectura.probar_tasks}
-    for nombre, prueba in pruebas.items():
-        try:
-            prueba(google_lectura.conectar(st.secrets["google"]))
-            st.success(f"{nombre}: lectura correcta", icon=":material/check_circle:")
-        except (requests.RequestException, GoogleAuthError, KeyError) as error:
-            print(f"Error al leer {nombre}: {type(error).__name__}")  # solo en el registro de Streamlit Cloud
-            st.error(f"No pude leer {nombre}.", icon=":material/error:")
+def ahora():
+    # Fecha y hora con su zona
+    return datetime.now(ZONA).astimezone(ZONA)
 
 
 def mostrar_botones_web():
     with st.sidebar:
-        if st.button("Probar Google", icon=":material/event:"):
-            probar_google()
-        st.button("Actualizar notas", icon=":material/refresh:", on_click=leer_drive.clear)
+        st.button("Actualizar", icon=":material/refresh:", on_click=olvidar_lecturas)
         st.button("Salir", icon=":material/logout:", on_click=st.logout)
 
 
@@ -189,7 +191,80 @@ def mostrar_problemas(boveda, errores, conflictos):
             st.text(f"Conflicto de Syncthing · {ruta.relative_to(boveda)}")
 
 
+# ---------- Google Calendar y Tasks ----------
+
+def acceso_google(config):
+    # Autorización de Google: en la web, en los Secrets; en el PC, en el archivo que indica config.toml.
+    # Devuelve None si no está configurada.
+    if ES_WEB:
+        return dict(st.secrets["google"]) if "google" in st.secrets else None
+    ruta = config.get("google", {}).get("acceso")
+    return tomllib.loads(Path(ruta).read_text(encoding="utf-8"))["google"] if ruta else None
+
+
+# Se vuelven a leer cada 5 minutos. El guion bajo evita usar la clave para identificar lo guardado.
+@st.cache_data(ttl=300, max_entries=1, show_spinner="Leyendo Google Calendar…")
+def leer_eventos(_acceso, hoy):
+    return google_lectura.leer_eventos(google_lectura.conectar(_acceso), hoy, ZONA)
+
+
+@st.cache_data(ttl=300, max_entries=1, show_spinner="Leyendo Google Tasks…")
+def leer_tareas(_acceso):
+    return google_lectura.leer_tareas(google_lectura.conectar(_acceso))
+
+
+def leer_google(nombre, leer, *datos):
+    # Lo leído, o None con un aviso corto si Google no responde
+    try:
+        return leer(*datos)
+    except (OSError, GoogleAuthError, ValueError, KeyError) as error:
+        print(f"Error al leer {nombre}: {type(error).__name__}")  # sin detalle: podría incluir datos personales
+        st.warning(f"No pude leer {nombre}.", icon=":material/warning:")
+        return None
+
+
 # ---------- Página Hoy ----------
+
+def mostrar_agenda(config):
+    # Eventos y tareas de hoy. Si falla Google, el resto de la página sigue igual.
+    try:
+        acceso = acceso_google(config)
+    except (OSError, ValueError, KeyError):
+        st.warning("No pude abrir el archivo de acceso a Google. Revisa la ruta en config.toml.",
+                   icon=":material/warning:")
+        return
+    if not acceso:
+        st.info("Para ver tus eventos y tareas, falta conectar Google. Los pasos están en docs/google.md.",
+                icon=":material/info:")
+        return
+    momento = ahora()
+    eventos = leer_google("Google Calendar", leer_eventos, acceso, momento.date())
+    tareas = leer_google("Google Tasks", leer_tareas, acceso)
+    agenda = google_lectura.armar_agenda(eventos or [], tareas or [], momento)
+    if not agenda and eventos is not None and tareas is not None:
+        st.text("Nada agendado para hoy.")
+    mostrar_filas_agenda(agenda[:MAX_AGENDA])
+    if len(agenda) > MAX_AGENDA:
+        with st.expander(f"Ver más ({len(agenda) - MAX_AGENDA})"):
+            mostrar_filas_agenda(agenda[MAX_AGENDA:])
+
+
+def mostrar_filas_agenda(filas):
+    # Hora (o «Todo el día» o «Tarea») a la izquierda y título a la derecha
+    with st.container(gap="xsmall"):
+        for f in filas:
+            with st.container(horizontal=True, vertical_alignment="center"):
+                st.caption(f["cuando"], width=80)
+                atrasada = " :red-badge[Atrasada]" if f["atrasada"] else ""
+                with st.container(width="stretch"):  # así un título largo no baja de la hora
+                    st.markdown(ui.texto_literal(f["titulo"]) + atrasada)
+
+
+def mostrar_enlaces_agenda():
+    with st.container(horizontal=True):
+        for nombre, direccion in ENLACES_AGENDA.items():
+            st.link_button(nombre, direccion, icon=":material/open_in_new:", type="tertiary")
+
 
 def marcar_hoy(habito, boveda, carpetas_escritura):
     # Calcula la fecha al pulsar: la página pudo quedar abierta desde ayer
@@ -282,6 +357,10 @@ def pagina_hoy():
     config, boveda, notas, errores, conflictos = cargar_o_detener()
     carpetas_escritura = config["carpetas"].get("escritura", [])
     lista = leer_lista_habitos(config, notas)
+
+    st.subheader("Agenda")
+    mostrar_agenda(config)
+    mostrar_enlaces_agenda()
 
     st.subheader("Proyectos que vencen")
     mostrar_vencen(lector.proyectos_activos(notas), hoy)
@@ -1011,7 +1090,7 @@ PAGINA_LISTAS = st.Page(pagina_listas, title="Listas", icon=":material/checklist
 
 pagina = st.navigation([
     st.Page(pagina_hoy, title="Hoy", icon=":material/today:", default=True,
-            help="Hábitos del día y proyectos que vencen en los próximos 7 días."),
+            help="Agenda y hábitos del día, y proyectos que vencen en los próximos 7 días."),
     PAGINA_PROYECTOS,
     PAGINA_HABITOS,
     PAGINA_LISTAS,

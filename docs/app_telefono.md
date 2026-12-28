@@ -81,7 +81,7 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 ## Ten en cuenta
 
 - **Los cambios no son inmediatos en Obsidian.** Lo que marcas o agregas se escribe en Drive y llega a Obsidian cuando tu PC está encendido y sincroniza. No edites esa misma nota mientras tanto, para evitar conflictos.
-- La app vuelve a leer las notas cada 5 minutos, o al pulsar «Actualizar notas».
+- La app vuelve a leer las notas, Calendar y Tasks cada 5 minutos, o al pulsar «Actualizar».
 - «Hoy» se calcula con la hora de Chile. Para usar otra zona, cambia `America/Santiago` en `app.py`.
 - Si aparece «No pude leer las notas de Drive» después de subir código, reinicia la app con **Reboot** en share.streamlit.io. Si sigue igual, el motivo está en **Manage app**, en la línea que empieza con `Error al leer Drive:`.
 - Revisa cualquier cambio ajeno antes de aceptarlo: lo que entra en la rama publicada se ejecuta con acceso a tus Secrets.

@@ -33,3 +33,8 @@ escritura = ["Habitos", "Listas", "Proyectos", "Areas", "Recursos"]
 
 # Carpetas que podrá leer la IA (Fase 5). Vacía hasta decidirlo.
 ia_permitidas = []
+
+# Opcional: Agenda con Google Calendar y Tasks (pasos en docs/google.md).
+# Archivo creado por autorizar_google.py. Es una clave: guárdalo fuera de esta carpeta y de la bóveda.
+# [google]
+# acceso = 'D:\Ruta\a\google.toml'
