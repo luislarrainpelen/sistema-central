@@ -36,6 +36,7 @@ MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"]
 SIN_AREA = "Sin área"
+GOOGLE_TASKS = "Google Tasks"  # botón de Listas y nombre en los avisos
 MAX_AGENDA = 5  # elementos a la vista; el resto queda en «Ver más»
 # Solo abren cada sitio: la app no les envía datos ni usa IA
 ENLACES_AGENDA = {"Calendar": "https://calendar.google.com", "Tasks": "https://tasks.google.com",
@@ -214,13 +215,23 @@ def leer_tareas(_acceso):
 
 
 def leer_google(nombre, leer, *datos):
-    # Lo leído, o None con un aviso corto si Google no responde
+    # Lo leído, o None si Google no responde
     try:
         return leer(*datos)
     except (OSError, GoogleAuthError, ValueError, KeyError) as error:
         print(f"Error al leer {nombre}: {type(error).__name__}")  # sin detalle: podría incluir datos personales
-        st.warning(f"No pude leer {nombre}.", icon=":material/warning:")
         return None
+
+
+def avisar_si_falta(nombre, leido):
+    # Aviso corto si leer_google no pudo leer
+    if leido is None:
+        st.warning(f"No pude leer {nombre}.", icon=":material/warning:")
+
+
+def con_atrasada(titulo, atrasada):
+    # Título de una tarea o un evento, con su etiqueta si está atrasada
+    return ui.texto_literal(titulo) + (" :red-badge[Atrasada]" if atrasada else "")
 
 
 # ---------- Página Hoy ----------
@@ -239,7 +250,9 @@ def mostrar_agenda(config):
         return
     momento = ahora()
     eventos = leer_google("Google Calendar", leer_eventos, acceso, momento.date())
-    tareas = leer_google("Google Tasks", leer_tareas, acceso)
+    tareas = leer_google(GOOGLE_TASKS, leer_tareas, acceso)
+    avisar_si_falta("Google Calendar", eventos)
+    avisar_si_falta(GOOGLE_TASKS, tareas)
     agenda = google_lectura.armar_agenda(eventos or [], tareas or [], momento)
     if not agenda and eventos is not None and tareas is not None:
         st.text("Nada agendado para hoy.")
@@ -255,9 +268,8 @@ def mostrar_filas_agenda(filas):
         for f in filas:
             with st.container(horizontal=True, vertical_alignment="center"):
                 st.caption(f["cuando"], width=80)
-                atrasada = " :red-badge[Atrasada]" if f["atrasada"] else ""
                 with st.container(width="stretch"):  # así un título largo no baja de la hora
-                    st.markdown(ui.texto_literal(f["titulo"]) + atrasada)
+                    st.markdown(con_atrasada(f["titulo"], f["atrasada"]))
 
 
 def mostrar_enlaces_agenda():
@@ -824,6 +836,41 @@ def mostrar_lista(lista, contexto, permiso):
             mostrar_elementos(lista["completados"], lista, contexto, permiso)
 
 
+def tareas_para_listas(config):
+    # (hay_google, tareas). Sin Google configurado no sale el botón; tareas es None si no se pudo leer.
+    try:
+        acceso = acceso_google(config)
+    except (OSError, ValueError, KeyError):
+        return True, None
+    return bool(acceso), leer_google(GOOGLE_TASKS, leer_tareas, acceso) if acceso else None
+
+
+def mostrar_google_tasks(tareas):
+    # Tareas pendientes, una lista a la vez. Solo lectura: se completan en Google Tasks.
+    st.subheader(GOOGLE_TASKS)
+    if tareas is not None:
+        st.caption(f"{len(tareas)} {'pendiente' if len(tareas) == 1 else 'pendientes'} · Solo lectura")
+    avisar_si_falta(GOOGLE_TASKS, tareas)
+    st.link_button("Abrir Tasks", ENLACES_AGENDA["Tasks"], icon=":material/open_in_new:", type="tertiary")
+    grupos = google_lectura.agrupar_por_lista(tareas or [])
+    if not grupos:
+        return
+    nombre = st.pills("Lista de Google Tasks", list(grupos), default=next(iter(grupos)), required=True,
+                      key="lista_google", format_func=lambda n: f"{ui.texto_literal(n)} · {len(grupos[n])}",
+                      label_visibility="collapsed")
+    hoy = fecha_hoy()
+    for t in grupos[nombre]:
+        with st.container(gap=None):
+            st.markdown(con_atrasada(t["titulo"], t["vence"] is not None and t["vence"] < hoy))
+            st.caption(lector.fecha_texto(t["vence"]) or "Sin fecha")
+
+
+def etiqueta_lista(nombre, todas, tareas):
+    # "Mudanza · 3"; Google Tasks va sin número si no se pudo leer
+    pendientes = tareas if nombre == GOOGLE_TASKS else todas[nombre]["pendientes"]
+    return nombre if pendientes is None else f"{nombre} · {len(pendientes)}"
+
+
 def pagina_listas():
     ui.setup_page("Listas")
     st.title("Listas")
@@ -831,13 +878,19 @@ def pagina_listas():
     config, boveda, notas, errores, conflictos = cargar_o_detener()
     carpetas_escritura = config["carpetas"].get("escritura", [])
     todas = {lista["nombre"]: lista for lista in listas.leer_listas(notas)}
+    hay_google, tareas = tareas_para_listas(config)
     if not todas:
         st.info("No hay listas. Crea una en Obsidian, en Listas/, con tipo: lista.", icon=":material/info:")
-    else:
-        inicial = listas.LISTA_INICIAL if listas.LISTA_INICIAL in todas else next(iter(todas))
-        nombre = st.pills("Lista", list(todas), default=inicial, required=True, key="lista_elegida",
-                          format_func=lambda n: f"{n} · {len(todas[n]['pendientes'])}",
+    opciones = list(todas) + ([GOOGLE_TASKS] if hay_google else [])
+    nombre = None
+    if opciones:
+        inicial = listas.LISTA_INICIAL if listas.LISTA_INICIAL in todas else opciones[0]
+        nombre = st.pills("Lista", opciones, default=inicial, required=True, key="lista_elegida",
+                          format_func=lambda n: etiqueta_lista(n, todas, tareas),
                           label_visibility="collapsed")
+    if nombre == GOOGLE_TASKS:
+        mostrar_google_tasks(tareas)
+    elif nombre:
         lista = todas[nombre]
         permiso = escritor.ruta_permitida(lista["ruta"], boveda, carpetas_escritura)
         if not permiso and not ES_WEB:
@@ -1086,7 +1139,7 @@ PAGINA_HABITOS = st.Page(pagina_habitos, title="Hábitos", icon=":material/task_
                          help="Resumen semanal y mensual, calendario y registro de hábitos."
                               + ("" if ES_WEB else " Permite crearlos, editarlos y marcarlos."))
 PAGINA_LISTAS = st.Page(pagina_listas, title="Listas", icon=":material/checklist:", url_path="listas",
-                        help="Listas de la bóveda, con sus pendientes y completados.")
+                        help="Listas de la bóveda, con sus pendientes y completados, y tareas de Google Tasks.")
 
 pagina = st.navigation([
     st.Page(pagina_hoy, title="Hoy", icon=":material/today:", default=True,

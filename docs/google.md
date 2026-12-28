@@ -1,6 +1,6 @@
 # Eventos y tareas de Google
 
-Esta guía conecta la app con Google Calendar y Google Tasks para ver la Agenda en «Hoy». Es opcional y de **solo lectura**: los eventos y las tareas se crean y se completan en Google.
+Esta guía conecta la app con Google Calendar y Google Tasks para ver la Agenda en «Hoy» y tus tareas en «Listas». Es opcional y de **solo lectura**: los eventos y las tareas se crean y se completan en Google.
 
 Los nombres de los botones de Google pueden cambiar. Pasos probados en diciembre de 2026.
 

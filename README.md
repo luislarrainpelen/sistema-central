@@ -8,14 +8,16 @@ Es un proyecto personal en desarrollo, que se construye por etapas.
 
 ## Qué hace
 
-- **Hoy:** la página inicial. Muestra los hábitos del día, con un botón para marcarlos, y los proyectos atrasados o que vencen en los próximos 7 días.
+- **Hoy:** la página inicial. Muestra la Agenda (eventos de Google Calendar y tareas de Google Tasks del día), los proyectos atrasados o que vencen en los próximos 7 días y los hábitos, con un botón para marcarlos.
 - **Proyectos:** lista los proyectos activos con su área, próximo paso y fechas.
 - **Hábitos:** resumen semanal y mensual, gráficos, rachas y registro. Permite crear, editar, marcar (hoy o ayer) y eliminar hábitos.
-- **Listas:** muestra cada lista con sus pendientes y completados. Permite marcar, desmarcar, agregar, editar y borrar elementos, con un nivel de subcasillas. Las listas se crean y se eliminan en Obsidian.
+- **Listas:** muestra cada lista con sus pendientes y completados. Permite marcar, desmarcar, agregar, editar y borrar elementos, con un nivel de subcasillas. Las listas se crean y se eliminan en Obsidian. También muestra tus tareas pendientes de Google Tasks, una lista a la vez y solo para ver.
 - **Notas:** recorre Proyectos, Áreas y Recursos, busca en sus nombres y texto, y muestra a qué notas enlaza cada una y cuáles la enlazan. En el PC permite editar la nota completa. Las notas se crean, se renombran y se eliminan en Obsidian.
 - **Versión para el teléfono (opcional):** muestra lo mismo desde Google Drive y permite marcar hábitos, y marcar, desmarcar y agregar elementos en las listas. Las notas solo se ven. Tiene acceso solo para tu cuenta de Google.
 
-La app no usa IA. Solo lee las carpetas que indicas en la configuración y solo escribe en las de la clave `escritura`.
+La conexión con Google Calendar y Tasks es opcional y de solo lectura.
+
+La app no usa IA: los enlaces a Gemini y Claude solo abren esos sitios. En la bóveda, solo lee las carpetas que indicas en la configuración y solo escribe en las de la clave `escritura`.
 
 ## Instalación en el PC
 
@@ -120,6 +122,10 @@ actualizado: 2026-01-15
 
 Se publica en Streamlit Community Cloud y lee las notas desde Google Drive. Los pasos están en [docs/app_telefono.md](docs/app_telefono.md).
 
+## Google Calendar y Tasks
+
+Los pasos para conectarlos, en el PC y en el teléfono, están en [docs/google.md](docs/google.md).
+
 ## Archivos
 
 | Archivo | Qué hace |
@@ -131,6 +137,8 @@ Se publica en Streamlit Community Cloud y lee las notas desde Google Drive. Los 
 | `navegador.py` | Busca en las notas y resuelve sus enlaces |
 | `escritor.py` | Única parte que escribe en la bóveda local |
 | `drive.py` | Lee las notas de Drive y guarda los cambios de la versión web |
+| `google_lectura.py` | Lee Google Calendar y Google Tasks |
+| `autorizar_google.py` | Autoriza una vez esa lectura |
 | `ui.py` | Configuración visual común |
 | `crear_boveda.py` | Crea las carpetas de la bóveda |
 

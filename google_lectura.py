@@ -111,6 +111,15 @@ def leer_tareas(sesion):
     return tareas
 
 
+def agrupar_por_lista(tareas):
+    # {lista: tareas}, cada una de la más atrasada a la más lejana y al final las que no tienen fecha
+    grupos = {}
+    for t in sorted(tareas, key=lambda t: t["vence"] or date.max):
+        grupos.setdefault(t["lista"], []).append(t)
+    # Las listas van en el orden de Google
+    return {nombre: grupos[nombre] for nombre in dict.fromkeys(t["lista"] for t in tareas)}
+
+
 # ---------- Agenda ----------
 
 def armar_agenda(eventos, tareas, ahora):
