@@ -1,4 +1,4 @@
-"""Plantillas de «Crear nota» (Fase 4), iguales a los bloques de Nota.md. No escribe archivos.
+"""Plantillas de «Crear nota», iguales a los bloques de Nota.md. No escribe archivos.
 
 Las propiedades opcionales quedan vacías para poder llenarlas después.
 Los hábitos no están aquí: se crean en la página Hábitos.

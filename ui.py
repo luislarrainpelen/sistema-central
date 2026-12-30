@@ -1,4 +1,4 @@
-"""Configuración visual común de la app (guía de diseño, secciones 3 y 4).
+"""Configuración visual común de la app.
 
 Todo el CSS propio vive aquí, en un único bloque. Los colores vienen del tema
 (.streamlit/config.toml), nunca del código.

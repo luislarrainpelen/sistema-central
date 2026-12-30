@@ -4,7 +4,18 @@ Centro de control personal para una bóveda de Obsidian, hecho con Python y Stre
 
 > **In English:** a personal dashboard for an Obsidian vault, built with Python and Streamlit. It lists active projects, tracks habits, manages checklists and lets you create, browse and edit notes, storing everything as plain Markdown notes. It runs locally on your PC, with an optional login-protected web version for your phone. The interface and docs are in Spanish.
 
-Es un proyecto personal en desarrollo, que se construye por etapas.
+Es un proyecto personal en desarrollo, y puedes instalar tu propia copia. Funciona solo en el PC o también en el teléfono, con servicios gratuitos.
+
+## Guías
+
+| Documento | Para qué te sirve |
+|---|---|
+| [docs/como_funciona.md](docs/como_funciona.md) | Entender las partes del sistema, qué es opcional y dónde quedan tus datos |
+| [docs/como_se_instala.md](docs/como_se_instala.md) | Instalar todo desde cero, en el PC y en el teléfono, y actualizarlo |
+| [docs/app_telefono.md](docs/app_telefono.md) | Usar la app desde el teléfono (opcional) |
+| [docs/google.md](docs/google.md) | Ver tus eventos y tareas de Google en la app (opcional) |
+| [docs/Nota.md](docs/Nota.md) | Consultar el formato de cada tipo de nota. Se copia a tu bóveda |
+| [docs/Reglas_boveda.md](docs/Reglas_boveda.md) | Saber cómo organizar y revisar tus notas. Se copia a tu bóveda |
 
 ## Qué hace
 
@@ -20,47 +31,17 @@ La conexión con Google Calendar y Tasks es opcional y de solo lectura.
 
 La app no usa IA: los enlaces a Gemini y Claude solo abren esos sitios. En la bóveda, solo lee las carpetas que indicas en la configuración y solo escribe en las de la clave `escritura`.
 
-## Instalación en el PC
+## Instalación
 
-Está probada en Windows con Python 3.14. Necesitas además Git.
+Está probada en Windows con Python 3.14, y el teléfono, en Android. Sigue [docs/como_se_instala.md](docs/como_se_instala.md): empieza por la app del PC y suma después lo que quieras. Ahí también se explica cómo actualizarla sin instalar de nuevo.
 
-1. En PowerShell, crea una carpeta fuera de tu bóveda, entra en ella y descarga el código:
+Tu copia usa solo tus notas, tus cuentas y tu configuración. Nada de eso se guarda en este repositorio.
 
-   ```powershell
-   git clone https://github.com/luislarrainpelen/sistema-central.git codigo
-   ```
-
-2. Crea el entorno de Python e instala las dependencias:
-
-   ```powershell
-   python -m venv .venv
-   .venv\Scripts\python.exe -m pip install -r codigo\requirements.txt
-   ```
-
-3. Entra en `codigo` y crea tu configuración a partir de la plantilla:
-
-   ```powershell
-   cd codigo
-   Copy-Item config.ejemplo.toml config.toml
-   ```
-
-4. Abre `config.toml` y escribe la ruta de tu bóveda en `boveda`. Este archivo es personal y Git lo ignora.
-
-5. Opcional: crea las carpetas que faltan en la bóveda. No borra ni reemplaza nada.
-
-   ```powershell
-   ..\.venv\Scripts\python.exe crear_boveda.py
-   ```
-
-6. Abre la app:
-
-   ```powershell
-   ..\.venv\Scripts\python.exe -m streamlit run app.py
-   ```
-
-Haz una copia de tu bóveda antes de usarla por primera vez. **Eliminar un hábito en la app borra su nota de forma definitiva.**
+Si ya tenías notas, haz una copia de tu bóveda antes de usar la app por primera vez. **Eliminar un hábito en la app borra su nota de forma definitiva.**
 
 ## Formato de las notas
+
+Estos son ejemplos. El formato completo está en [docs/Nota.md](docs/Nota.md).
 
 Un proyecto es una nota dentro de `Proyectos/`:
 
@@ -142,7 +123,9 @@ Los pasos para conectarlos, en el PC y en el teléfono, están en [docs/google.m
 | `google_lectura.py` | Lee Google Calendar y Google Tasks |
 | `autorizar_google.py` | Autoriza una vez esa lectura |
 | `ui.py` | Configuración visual común |
-| `crear_boveda.py` | Crea las carpetas de la bóveda |
+| `crear_boveda.py` | Crea las carpetas de la bóveda y las notas de ejemplo |
+| `config.ejemplo.toml` | Plantilla de la configuración del PC |
+| `secrets.ejemplo.toml` | Plantilla de los Secrets de la versión web |
 
 ## Aportes
 

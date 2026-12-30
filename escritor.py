@@ -1,6 +1,6 @@
-"""Única parte de la app que escribe en la bóveda (Fases 2, 3 y 4).
+"""Única parte de la app que escribe en la bóveda.
 
-Reglas (decididas el 21/12/2026):
+Reglas:
 - Solo escribe en notas dentro de las carpetas de [carpetas] escritura de config.toml.
 - Marcar: agrega "- [x] DD/MM/AAAA" bajo "## Registro" (o marca una casilla
   vacía de esa fecha). Solo hoy o ayer. Nunca desmarca.

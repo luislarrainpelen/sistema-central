@@ -1,4 +1,4 @@
-"""Conexión con Drive para la versión web (Fase 2). La app del PC no usa este archivo.
+"""Conexión con Drive para la versión web. La app del PC no usa este archivo.
 
 Descarga las notas .md de las carpetas compartidas con la cuenta de servicio,
 para que lector.py las lea igual que en el PC. Solo escribe al marcar un hábito o

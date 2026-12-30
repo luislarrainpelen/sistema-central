@@ -1,14 +1,18 @@
-# Plantilla de configuración.
-# Copia este archivo como "config.toml" (en la misma carpeta) y ajusta los valores.
-# config.toml contiene rutas personales: NO se sube a Git.
+# Plantilla de configuración de la app del PC.
+# 1. Copia este archivo como "config.toml", en la misma carpeta.
+# 2. En config.toml, cambia la ruta de "boveda". Es lo único obligatorio.
+# config.toml es personal: Git lo ignora y no se sube a GitHub.
 
 [rutas]
-# Carpeta de la bóveda de Obsidian. Debe estar FUERA de la carpeta del código.
+# CÁMBIALA: carpeta de tu bóveda de Obsidian. Debe estar FUERA de la carpeta del código.
+# Para copiar la ruta en Windows: clic derecho en la carpeta → Copiar como ruta de acceso.
+# Déjala entre comillas simples, sin las comillas dobles que agrega Windows.
 # Comillas simples = texto literal, así las barras invertidas de Windows funcionan.
 boveda = 'D:\Ruta\a\tu\boveda'
 
 [carpetas]
-# Carpetas que se crean dentro de la bóveda (sección 4 del PDF).
+# No hace falta cambiar nada de esta sección.
+# Carpetas que crea crear_boveda.py dentro de la bóveda.
 # Sin tildes y sin los símbolos # ni % (pueden fallar con sincronizadores).
 estructura = [
     "Proyectos",
@@ -22,7 +26,7 @@ estructura = [
     "privado",
 ]
 
-# Carpetas que la app puede leer. Todo lo demás (raíz, privado/, Eventos.md...) queda fuera.
+# Carpetas que la app puede leer. Todo lo demás (como privado/ y las notas sueltas de la raíz) queda fuera.
 datos = ["Proyectos", "Areas", "Habitos", "Listas", "Recursos", "ia"]
 
 # Carpetas donde la app puede escribir: hábitos (crear, editar, marcar y borrar),
@@ -31,10 +35,11 @@ datos = ["Proyectos", "Areas", "Habitos", "Listas", "Recursos", "ia"]
 # La app nunca escribe fuera de ellas.
 escritura = ["Habitos", "Listas", "Proyectos", "Areas", "Recursos"]
 
-# Carpetas que podrá leer la IA (Fase 5). Vacía hasta decidirlo.
+# Reservada por si algún día conectas una IA. Hoy la app no la usa: déjala vacía.
 ia_permitidas = []
 
 # Opcional: Agenda con Google Calendar y Tasks (pasos en docs/google.md).
-# Archivo creado por autorizar_google.py. Es una clave: guárdalo fuera de esta carpeta y de la bóveda.
+# Quita el # de las dos líneas finales y escribe la ruta de google.toml, que crea autorizar_google.py.
+# Es una clave: guárdalo fuera de esta carpeta y de la bóveda.
 # [google]
 # acceso = 'D:\Ruta\a\google.toml'

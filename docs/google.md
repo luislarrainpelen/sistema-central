@@ -24,7 +24,7 @@ Acepta los dos permisos en el navegador. Debe decir «LECTURA CORRECTA» para Ca
 
 ## 3. PC
 
-Agrega al final de tu `config.toml` la ruta de `google.toml`, entre comillas simples:
+Abre `config.toml` con el Bloc de notas. Al final están estas dos líneas con un `#` delante (si no están, agrégalas). Quita los `#` y escribe la ruta de tu `google.toml` entre comillas simples. Guarda y vuelve a abrir la app:
 
 ```toml
 [google]
@@ -33,7 +33,7 @@ acceso = 'D:\Ruta\a\google.toml'
 
 ## 4. Teléfono
 
-Pega el contenido de `google.toml` al final de los Secrets de tu app en Streamlit.
+Abre `google.toml` con el Bloc de notas y copia todo. En los Secrets de tu app en Streamlit, pégalo en lugar de la sección `[google]` de ejemplo. Debe quedar una sola sección `[google]`.
 
 ## Ten en cuenta
 

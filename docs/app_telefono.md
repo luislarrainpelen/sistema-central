@@ -35,10 +35,10 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 
 ## 4. Streamlit: publicar sin Secrets
 
-1. En [share.streamlit.io](https://share.streamlit.io), pulsa **Create app** y elige tu repositorio, la rama y el archivo `app.py`. Si la rama no aparece, escríbela a mano.
+1. En [share.streamlit.io](https://share.streamlit.io), pulsa **Create app** y elige tu repositorio, la rama `main` y el archivo `app.py`. Si la rama no aparece, escríbela a mano.
 2. En **App URL**, elige un nombre que no diga nada personal.
 3. En **Advanced settings**, elige Python **3.14** y deja los Secrets vacíos. Para cambiar la versión de Python después hay que borrar la app y publicarla otra vez.
-4. Pulsa **Deploy**. Es normal que diga «No pude leer la bóveda». Copia la dirección de la app.
+4. Pulsa **Deploy**. Es normal que diga «No pude leer la bóveda», porque faltan los Secrets. Copia la dirección de la app.
 
 ## 5. Google Cloud: login
 
@@ -56,13 +56,14 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
    python -c "import secrets; print(secrets.token_hex(32))"
    ```
 
-2. En **Settings → Secrets** de tu app, pega el contenido de [secrets.ejemplo.toml](../secrets.ejemplo.toml) y reemplaza los valores:
+2. Abre [secrets.ejemplo.toml](../secrets.ejemplo.toml), copia todo su contenido y pégalo en **Settings → Secrets** de tu app. Cambia los valores ahí, nunca en el archivo. Escribe cada valor entre comillas, sin coma al final:
 
    | Sección | De dónde sale |
    |---|---|
-   | `[web]` | Lo escribes tú. `correo` es la única cuenta que puede entrar. `datos` son las carpetas que se leen y `escritura` las que se pueden cambiar. Sin `escritura`, la web es solo para ver. |
-   | `[auth]` | Del cliente del paso 5. `redirect_uri` debe ser idéntico al que pusiste en Google. |
-   | `[cuenta_servicio]` | Del JSON del paso 1. Copia `private_key` completa, entre comillas y con sus `\n`. |
+   | `[web]` | Lo escribes tú. `correo` es la única cuenta que puede entrar. `zona` es tu zona horaria, por ejemplo `America/Santiago`; busca la tuya en la columna «TZ identifier» de [esta lista](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). `datos` son las carpetas que se leen y `escritura` las que se pueden cambiar. Sin `escritura`, la web es solo para ver. |
+   | `[auth]` | `client_id` y `client_secret` son los del cliente del paso 5. `redirect_uri` debe ser idéntico al que pusiste en Google. `cookie_secret` es el texto que acabas de generar. `server_metadata_url` no se cambia. |
+   | `[cuenta_servicio]` | Del JSON del paso 1. Cada campo tiene el mismo nombre en los dos archivos. Copia `private_key` completa, con sus `\n`. |
+   | `[google]` | Opcional. Sale de [google.md](google.md). Si no lo usas, borra esa sección. |
 
 `client_id` aparece dos veces, con valores distintos: el de `[auth]` termina en `.apps.googleusercontent.com` y el de `[cuenta_servicio]` es un número.
 
@@ -75,6 +76,7 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 
 ## Si ya tenías la app publicada
 
+- **Zona horaria:** agrega `zona = "America/Santiago"`, o la tuya, en `[web]` de los Secrets **antes** de actualizar el código. Sin ella, la app muestra un aviso y no abre.
 - **Listas:** comparte la carpeta `Listas` con la cuenta de servicio (paso 2) y suma `"Listas"` a `datos` y a `escritura` en los Secrets (paso 6).
 - **Notas:** comparte `Areas` y `Recursos` como **Lector** (paso 2) y suma `"Areas"` y `"Recursos"` solo a `datos` (paso 6).
 
@@ -82,6 +84,6 @@ Los nombres de los botones de Google, GitHub y Streamlit pueden cambiar. Pasos p
 
 - **Los cambios no son inmediatos en Obsidian.** Lo que marcas o agregas se escribe en Drive y llega a Obsidian cuando tu PC está encendido y sincroniza. No edites esa misma nota mientras tanto, para evitar conflictos.
 - La app vuelve a leer las notas, Calendar y Tasks cada 5 minutos, o al pulsar «Actualizar».
-- «Hoy» se calcula con la hora de Chile. Para usar otra zona, cambia `America/Santiago` en `app.py`.
+- «Hoy» se calcula con la `zona` de los Secrets. Si viajas o te mudas, cámbiala ahí.
 - Si aparece «No pude leer las notas de Drive» después de subir código, reinicia la app con **Reboot** en share.streamlit.io. Si sigue igual, el motivo está en **Manage app**, en la línea que empieza con `Error al leer Drive:`.
 - Revisa cualquier cambio ajeno antes de aceptarlo: lo que entra en la rama publicada se ejecuta con acceso a tus Secrets.

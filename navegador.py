@@ -1,4 +1,4 @@
-"""Navegador de notas: lectura de la página Notas (Fase 3). Solo lee: no escribe archivos.
+"""Navegador de notas: lectura de la página Notas. Solo lee: no escribe archivos.
 
 Muestra las notas de Proyectos, Areas, Habitos y Recursos, busca texto en ellas y
 resuelve sus enlaces [[...]]. Los enlaces a listas también cuentan;

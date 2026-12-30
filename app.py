@@ -56,8 +56,23 @@ def es_web():
 
 
 ES_WEB = es_web()
-# El servidor web puede estar en otra zona horaria: ahí se usa la hora de Chile. None = la hora de este PC
-ZONA = ZoneInfo("America/Santiago") if ES_WEB else None
+
+
+def leer_zona():
+    # Zona horaria de la versión web, porque su servidor puede estar en otro país.
+    # Sale de [web] zona en los Secrets. En el PC devuelve None: se usa la hora del equipo.
+    if not ES_WEB:
+        return None
+    try:
+        return ZoneInfo(st.secrets["web"]["zona"])
+    except (KeyError, ValueError, TypeError, OSError):  # falta la clave o no es una zona válida
+        ui.setup_page("Falta la zona horaria")
+        st.error('Revisa la zona horaria: en los Secrets, sección [web], escribe por ejemplo zona = "America/Santiago".',
+                 icon=":material/schedule:")
+        st.stop()
+
+
+ZONA = leer_zona()
 
 
 def exigir_login():

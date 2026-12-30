@@ -1,4 +1,4 @@
-"""Autoriza una vez la lectura de Google Calendar y Tasks (Fase 4). Lo ejecuta solo el dueño de la cuenta.
+"""Autoriza una vez la lectura de Google Calendar y Tasks. Lo ejecuta solo el dueño de la cuenta.
 
 Uso (desde la carpeta codigo), con el JSON que descargaste al crear el cliente:
     ..\\.venv\\Scripts\\python.exe autorizar_google.py "RUTA\\DEL\\ARCHIVO.json"

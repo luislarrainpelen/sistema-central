@@ -1,4 +1,4 @@
-"""Lectura de Google Calendar y Google Tasks (Fase 4). Solo lee: los permisos no dejan escribir.
+"""Lectura de Google Calendar y Google Tasks. Solo lee: los permisos no dejan escribir.
 
 La autorización (client_id, client_secret y refresh_token) la crea autorizar_google.py.
 En el PC vive en un archivo fuera del repositorio; en la web, en los Secrets.

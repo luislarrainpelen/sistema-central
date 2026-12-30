@@ -1,4 +1,4 @@
-"""Lectura del módulo Listas (Fase 2). Solo lee: no escribe archivos.
+"""Lectura del módulo Listas. Solo lee: no escribe archivos.
 
 Una lista es una nota con tipo: lista. Cada elemento es una casilla
 "- [ ] texto" o "- [x] texto". Las subcasillas van con sangría debajo de su

@@ -1,15 +1,113 @@
-"""Crea la estructura de carpetas de la bóveda (Fase 0, tarea 1).
+"""Prepara la bóveda: crea sus carpetas y una nota de ejemplo de cada tipo.
 
-Uso:  python crear_boveda.py
+Uso (normalmente una sola vez, desde la carpeta codigo):
+    ..\\.venv\\Scripts\\python.exe crear_boveda.py
 Lee "config.toml" (en la misma carpeta que este archivo).
-Solo crea carpetas: nunca borra ni sobrescribe nada.
+Nunca borra ni reemplaza nada: si ya existe una nota con el mismo nombre, la deja como está.
 """
 import sys
 import tomllib  # lector de archivos .toml incluido en Python 3.11+
+from datetime import date
 from pathlib import Path
 
-# Símbolos que pueden hacer fallar Obsidian móvil con sincronizadores (sección 4 del PDF)
+# Símbolos que pueden hacer fallar Obsidian móvil con sincronizadores
 SIMBOLOS_PROHIBIDOS = "#%"
+
+# Notas iniciales, con el formato de docs/Nota.md. {fecha} se cambia por la fecha de hoy.
+# Son inventadas: se pueden editar o borrar en Obsidian.
+NOTAS = {
+    "Areas/Casa.md": """---
+tipo: area
+estado: activa
+actualizado: {fecha}
+---
+# Casa
+
+## Propósito
+Nota de ejemplo. Mantener la casa ordenada y en buen estado.
+
+## Qué significa mantenerla
+Orden diario y arreglos al día.
+
+## Enlaces útiles
+- [[Pintar la cocina]]
+- [[Ordenar 10 minutos]]
+""",
+    "Proyectos/Pintar la cocina.md": """---
+tipo: proyecto
+estado: activo
+area: "[[Casa]]"
+proximo_paso: "Medir las paredes"
+actualizado: {fecha}
+auto_ia: false
+vence:
+---
+# Pintar la cocina
+
+## Resultado esperado
+Nota de ejemplo. La cocina queda pintada y ordenada.
+
+## Situación actual
+Falta medir y elegir el color.
+
+## Decisiones
+
+## Enlaces y recursos
+- [[Como elegir pintura]]
+""",
+    "Habitos/Ordenar 10 minutos.md": """---
+tipo: habito
+frecuencia: diaria
+area: "[[Casa]]"
+meta_dias: 30
+---
+# Ordenar 10 minutos
+
+## Qué cuenta como cumplido
+Ordenar una parte de la casa durante al menos 10 minutos.
+
+## Notas
+Nota de ejemplo.
+
+## Registro
+""",
+    "Listas/Entrada y revision.md": """---
+tipo: lista
+estado: activa
+actualizado: {fecha}
+---
+# Entrada y revisión
+
+- [ ] Ejemplo: idea que todavía no sé dónde guardar
+""",
+    "Listas/Pendientes.md": """---
+tipo: lista
+estado: activa
+actualizado: {fecha}
+---
+# Pendientes
+
+- [ ] Ejemplo: ordenar las herramientas
+	- [ ] Separar lo que ya no sirve
+""",
+    "Recursos/Como elegir pintura.md": """---
+tipo: recurso
+actualizado: {fecha}
+area: "[[Casa]]"
+fuente:
+---
+# Cómo elegir pintura
+
+## Idea central
+Nota de ejemplo. Probar el color en un trozo de pared antes de comprar toda la pintura.
+
+## Para qué podría servir
+Para decidir el color de una habitación.
+
+## Relacionado
+- [[Pintar la cocina]]
+""",
+}
 
 
 def leer_config(ruta_config):
@@ -43,6 +141,20 @@ def crear_estructura(boveda, carpetas):
         print(f"{estado:11} {destino}")
 
 
+def crear_notas(boveda, hoy):
+    # Crea las notas de ejemplo que falten. El modo "x" impide reemplazar una nota.
+    for nombre, texto in NOTAS.items():
+        ruta = boveda / nombre
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with open(ruta, "x", encoding="utf-8", newline="\n") as archivo:
+                archivo.write(texto.replace("{fecha}", hoy.isoformat()))
+            estado = "creada"
+        except FileExistsError:
+            estado = "ya existía"
+        print(f"{estado:11} {ruta}")
+
+
 def main():
     # Carpeta donde está este script (la del código)
     carpeta_codigo = Path(__file__).resolve().parent
@@ -61,7 +173,8 @@ def main():
     validar_nombres(carpetas)
     validar_separacion(boveda, carpeta_codigo)
     crear_estructura(boveda, carpetas)
-    print("Listo.")
+    crear_notas(boveda, date.today())
+    print("Listo. Copia docs/Nota.md y docs/Reglas_boveda.md a la carpeta principal de tu bóveda.")
 
 
 if __name__ == "__main__":

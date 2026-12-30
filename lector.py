@@ -1,4 +1,4 @@
-"""Lector de la bóveda (Fase 1). Solo lee: nunca crea, edita ni borra archivos.
+"""Lector de la bóveda. Solo lee: nunca crea, edita ni borra archivos.
 
 Uso de prueba (desde la carpeta codigo):
     ..\\.venv\\Scripts\\python.exe lector.py

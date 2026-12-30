@@ -1,4 +1,4 @@
-"""Cálculos del módulo Hábitos (Fase 2). Solo lee: no escribe archivos.
+"""Cálculos del módulo Hábitos. Solo lee: no escribe archivos.
 
 Un hábito se marca con una línea "- [x] DD/MM/AAAA" bajo el título
 "## Registro", al final de su nota. Una casilla vacía "- [ ]" no cuenta.
